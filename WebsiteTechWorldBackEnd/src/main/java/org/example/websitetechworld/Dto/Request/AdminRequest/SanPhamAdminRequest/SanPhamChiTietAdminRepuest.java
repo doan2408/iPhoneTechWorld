@@ -17,7 +17,7 @@ import java.util.Set;
 @AllArgsConstructor
 @NoArgsConstructor
 public class SanPhamChiTietAdminRepuest {
-//    private Integer id;
+    private Integer id;
 
     private String maSanPhamChiTiet;
 
