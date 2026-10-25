@@ -3,6 +3,7 @@ import { ElMessage } from "element-plus";
 import { reactive, ref, watch } from "vue";
 import { useRouter, useRoute } from "vue-router";
 import { useStore } from "vuex";
+import LoginService from "@/Service/LoginService/Login"
 
 const tai_khoan = ref("");
 const mat_khau = ref("");
@@ -73,6 +74,15 @@ function getDefaultRedirect() {
 
 const isLogin = ref(true); // true: đăng nhập, false: đăng ký
 
+const loginGoogle = () => {
+  LoginService.loginWithGoogle();
+};
+
+const loginWithFacebook = () => {
+  LoginService.loginWithFacebook();
+};
+
+
 watch([tai_khoan, mat_khau], () => {
   delete errors.tai_khoan;
   delete errors.mat_khau;
@@ -127,6 +137,20 @@ watch([tai_khoan, mat_khau], () => {
           >
         </p>
       </form>
+
+      <!-- Thêm các nút đăng nhập bằng Google, Facebook -->
+      <div class="social-login">
+        <p>Hoặc đăng nhập bằng:</p>
+        <button class="google-btn" @click="loginGoogle">
+          <img src="https://cdn-icons-png.flaticon.com/512/2991/2991148.png" alt="Google" />
+          Google
+        </button>
+        <button class="facebook-btn" @click="loginWithFacebook">
+          <img src="https://cdn-icons-png.flaticon.com/512/733/733547.png" alt="Facebook" />
+          Facebook
+        </button>
+      </div>
+
     </div>
   </div>
 </template>
@@ -439,5 +463,55 @@ p[style*="color: red"] {
 input.form-control[type="text"],
 [type="password"] {
   color: #ffffff !important;
+}
+
+
+.social-login {
+  margin-top: 1.5rem;
+}
+
+.social-login p {
+  margin-bottom: 0.8rem;
+  color: var(--text-color);
+}
+
+
+.google-btn, .facebook-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  width: 100%;
+  padding: 0.9rem;
+  border: none;
+  border-radius: var(--border-radius);
+  font-size: 1rem;
+  font-weight: 600;
+  cursor: pointer;
+  margin-bottom: 0.8rem;
+  transition: all 0.3s ease;
+}
+
+.google-btn {
+  background-color: #db4437;
+  color: white;
+}
+
+.google-btn:hover {
+  background-color: #c1351d;
+}
+
+.facebook-btn {
+  background-color: #1877f2;
+  color: white;
+}
+
+.facebook-btn:hover {
+  background-color: #145dbf;
+}
+
+.google-btn img, .facebook-btn img {
+  width: 20px;
+  height: 20px;
 }
 </style>

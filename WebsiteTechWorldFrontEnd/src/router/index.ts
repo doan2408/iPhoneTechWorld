@@ -17,6 +17,8 @@ const router = createRouter({
       { path: 'forgot-password', component: () => import('@/views/Authentical/ForgotView.vue'), meta: { title: 'Forgot password'}},
       { path: "verify-code", component: () => import('@/views/Authentical/VerifyCode.vue'), meta: { title: 'Verify'}},
       { path: "reset-password", component: () => import('@/views/Authentical/ResetPassword.vue'), meta: { title: 'Reset password'}},
+      { path: "oauth2/success", name: 'OAuth2Success', component: () => import('@/views/Authentical/Oauth2Success.vue')},
+      { path: "oauth2/failure", name: 'OAuth2Failure', component: () => import('@/views/Authentical/OAuth2Failure.vue')},
     ]
   },
   

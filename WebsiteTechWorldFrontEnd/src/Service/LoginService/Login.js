@@ -101,4 +101,19 @@ const logout = async () => {
 };
 
 
-export default { login, getCurrentUser, refreshToken, logout };
+const loginWithGoogle = () => {
+  window.location.href = "http://localhost:8080/oauth2/authorization/google";
+};
+
+const loginWithFacebook = () => {
+  window.location.href = "http://localhost:8080/oauth2/authorization/facebook";
+};
+
+export default {
+  login,
+  getCurrentUser,
+  refreshToken,
+  logout,
+  loginWithGoogle,
+  loginWithFacebook
+};
