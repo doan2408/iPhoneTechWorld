@@ -18,6 +18,7 @@ import java.util.Optional;
 public interface KhachHangRepository extends JpaRepository<KhachHang,Integer> {
     Optional<KhachHang> findByTaiKhoan(String taiKhoan);
     Optional<KhachHang> findByEmail(String email);
+    Optional<KhachHang> findBySocialId(String socialId);
 
     // KhachHangRepository
     boolean existsByEmail(String email);

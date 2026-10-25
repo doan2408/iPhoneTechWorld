@@ -62,7 +62,4 @@ public class UserTokenServiceImpl implements UserTokenService {
 
         return new CustomUserDetails(account);
     }
-
-
-
 }

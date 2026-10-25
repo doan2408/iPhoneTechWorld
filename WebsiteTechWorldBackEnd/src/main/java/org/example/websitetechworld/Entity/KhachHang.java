@@ -78,6 +78,12 @@ public class KhachHang implements JointAccount {
     @Column(name = "trang_thai", length = 50)
     private TrangThaiKhachHang trangThai;
 
+    @Column(name = "social_id", length = 100)
+    private String socialId;
+
+    @Column(name = "provider", length = 50)
+    private String provider;
+
     @OneToMany(mappedBy = "idKhachHang", cascade = CascadeType.ALL, orphanRemoval = true)
     private Set<DiaChi> diaChis = new LinkedHashSet<>();
 

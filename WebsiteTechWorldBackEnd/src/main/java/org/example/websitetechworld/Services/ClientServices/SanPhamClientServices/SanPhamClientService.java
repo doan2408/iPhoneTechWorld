@@ -24,7 +24,7 @@ public class SanPhamClientService {
         sanPhamAdminRespone.setThuongHieu(productEntity.getThuongHieu());
 //        sanPhamAdminRespone.setSoLuongTonKho(productEntity.getSoLuongTonKho());
         if(productEntity.getIdNhaCungCap() != null) {
-            sanPhamAdminRespone.setIdNhaCungCap(Integer.valueOf(productEntity.getIdNhaCungCap().getTenNhaCungCap()));
+            sanPhamAdminRespone.setIdNhaCungCap(productEntity.getIdNhaCungCap().getId());
         }
         return sanPhamAdminRespone;
     }

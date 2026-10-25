@@ -2,7 +2,10 @@ package org.example.websitetechworld.Config;
 
 
 import jakarta.servlet.http.HttpServletResponse;
+import lombok.RequiredArgsConstructor;
 import org.example.websitetechworld.Services.LoginServices.AccountDetailService;
+import org.example.websitetechworld.Services.LoginServices.CustomOAuth2UserService;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.authentication.AuthenticationManager;
@@ -26,13 +29,16 @@ import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 public class SecurityConfig {
 
     private final AccountDetailService accountDetailService;
+    private final CustomOAuth2UserService customOAuth2UserService;
 
-    public SecurityConfig(AccountDetailService accountDetailService) {
+    public SecurityConfig(AccountDetailService accountDetailService, CustomOAuth2UserService customOAuth2UserService) {
         this.accountDetailService = accountDetailService;
+        this.customOAuth2UserService = customOAuth2UserService;
+        System.out.println("✅ CustomOAuth2UserService injected: " + (customOAuth2UserService != null));
     }
 
         @Bean
-        public SecurityFilterChain securityFilterChain(HttpSecurity http, JwtAuthenticationFilter jwtAuthenticationFilter) throws Exception {
+        public SecurityFilterChain securityFilterChain(HttpSecurity http, JwtAuthenticationFilter jwtAuthenticationFilter, OAuth2SuccessHandler oAuth2SuccessHandler) throws Exception {
             http
                     .csrf().disable()
                     .cors(Customizer.withDefaults()) // ✅ Kích hoạt CORS dùng config bên dưới
@@ -58,6 +64,16 @@ public class SecurityConfig {
     //                        .logoutSuccessHandler((req, res, auth) -> res.setStatus(HttpServletResponse.SC_OK))
     //                )
                     .logout().disable() //tắt đăng xuất thủ công
+                    .oauth2Login(oauth2 -> oauth2
+                            .redirectionEndpoint(redirection -> redirection
+                                    .baseUri("/api/auth/login/oauth2/code/*") // 👈  match URI khai báo
+                            )
+                            .userInfoEndpoint(userInfo -> userInfo
+                                    .userService(customOAuth2UserService) // get information
+                            )
+                            .successHandler(oAuth2SuccessHandler)
+                            .failureUrl("http://localhost:5173/oauth2/failure")
+                    )
                     .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class);
 
             return http.build();
