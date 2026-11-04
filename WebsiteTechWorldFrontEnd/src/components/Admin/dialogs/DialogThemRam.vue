@@ -1,6 +1,6 @@
 <template>
   <el-dialog
-    title="Thêm dung lượng mới"
+    title="Thêm dung lượng ram mới"
     v-model="dialogVisible"
     width="600px"
     @close="handleClose"
