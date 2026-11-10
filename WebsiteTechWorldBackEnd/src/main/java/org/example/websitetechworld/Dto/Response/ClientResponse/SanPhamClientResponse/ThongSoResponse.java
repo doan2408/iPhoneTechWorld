@@ -32,14 +32,6 @@ public class ThongSoResponse {
 
     private String heDieuHanh;
     private String xuatXu;
-    private String tenLoai;
-
-    // cpu
-    private String soNhan;
-    private String xungNhip;
-    private String boNhoDem;
-    private String tieuThuDienNang;
-    private Date namRaMat;
 
 
 }
