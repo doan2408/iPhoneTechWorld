@@ -21,5 +21,6 @@ public class DonBaoHanhAdminResponse {
     private String loaiBaoHanh;
     private String tenKhachHang;
     private Date ngayTiepNhan;
+    private Date ngayHoanThanh;
     private TrangThaiLichSuBaoHanh trangThai;
 }
