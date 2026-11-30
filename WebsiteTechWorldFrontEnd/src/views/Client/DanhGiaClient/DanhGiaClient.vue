@@ -6,24 +6,35 @@
         <div class="header-right">
           <div class="search-container">
             <SearchIcon class="search-icon" />
-            <input type="search" placeholder="Tìm kiếm theo ID đơn hàng hoặc Tên sản phẩm" class="search-input"
-              v-model="searchTerm" @input="handleSearch" />
+            <input
+              type="search"
+              placeholder="Tìm kiếm theo ID đơn hàng hoặc Tên sản phẩm"
+              class="search-input"
+              v-model="searchTerm"
+              @input="handleSearch"
+            />
           </div>
         </div>
       </header>
 
       <div class="tabs-container">
         <div class="tabs-list">
-          <button :class="['tab-trigger', { active: activeTab === 'Chưa đánh giá' }]"
-            @click="setActiveTab('Chưa đánh giá')">
+          <button
+            :class="['tab-trigger', { active: activeTab === 'Chưa đánh giá' }]"
+            @click="setActiveTab('Chưa đánh giá')"
+          >
             Chưa đánh giá
           </button>
-          <button :class="['tab-trigger', { active: activeTab === 'Đã đánh giá' }]"
-            @click="setActiveTab('Đã đánh giá')">
+          <button
+            :class="['tab-trigger', { active: activeTab === 'Đã đánh giá' }]"
+            @click="setActiveTab('Đã đánh giá')"
+          >
             Đã đánh giá
           </button>
-          <button :class="['tab-trigger', { active: activeTab === 'Đánh giá có phản hồi' }]"
-            @click="setActiveTab('Đánh giá có phản hồi')">
+          <button
+            :class="['tab-trigger', { active: activeTab === 'Đánh giá có phản hồi' }]"
+            @click="setActiveTab('Đánh giá có phản hồi')"
+          >
             Đánh giá có phản hồi
           </button>
         </div>
@@ -38,8 +49,11 @@
       <div v-else class="order-list">
         <div v-for="order in paginatedOrders" :key="order.idHoaDon" class="order-card">
           <div class="order-products">
-            <div v-for="product in order.myOrderClientResponseList" :key="product.idSanPhamChiTiet"
-              class="product-item">
+            <div
+              v-for="product in order.myOrderClientResponseList"
+              :key="product.idSanPhamChiTiet"
+              class="product-item"
+            >
               <img :src="product.urlImage" :alt="product.tenSanPham" class="product-image" />
               <div class="product-details">
                 <div class="product-name">{{ product.tenSanPham }}</div>
@@ -47,6 +61,147 @@
                   Phân loại: {{ product.colorName }} {{ product.dungLuongRom }}
                 </div>
                 <div class="product-quantity">x{{ product.soLuong }}</div>
+                <!-- Hiển thị số ngày còn lại để đánh giá -->
+                <div
+                  v-if="activeTab === 'Chưa đánh giá' && !order.daDanhGia && isWithin7Days(order.ngayThanhToan)"
+                  class="remaining-time"
+                >
+                  {{ getRemainingDays(order.ngayThanhToan) }}
+                </div>
+                <!-- Tab "Đã đánh giá" -->
+                <div
+                  v-if="activeTab === 'Đã đánh giá' && order.reviews && order.reviews[product.idSanPhamChiTiet]"
+                  class="review-details"
+                >
+                  <div class="review-section">
+                    <h3 class="section-title">Đánh giá sản phẩm</h3>
+                    <!-- Số sao -->
+                    <div class="star-rating-section">
+                      <h4 class="subsection-title">Số sao:</h4>
+                      <div class="star-rating">
+                        <span
+                          v-for="n in 5"
+                          :key="n"
+                          class="star"
+                          :class="{ filled: n <= order.reviews[product.idSanPhamChiTiet].soSao }"
+                        >
+                          ★
+                        </span>
+                      </div>
+                    </div>
+                    <!-- Nội dung đánh giá -->
+                    <div
+                      v-if="order.reviews[product.idSanPhamChiTiet].noiDung"
+                      class="review-content"
+                    >
+                      <h4 class="subsection-title">Nội dung đánh giá:</h4>
+                      <span class="review-label">Đánh giá của bạn:</span>
+                      {{ order.reviews[product.idSanPhamChiTiet].noiDung }}
+                    </div>
+                    <!-- Hình ảnh/Video -->
+                    <div
+                      v-if="order.reviews[product.idSanPhamChiTiet].media && order.reviews[product.idSanPhamChiTiet].media.length"
+                      class="review-media"
+                    >
+                      <h4 class="subsection-title">Hình ảnh/Video:</h4>
+                      <div class="media-container">
+                        <div
+                          v-for="media in order.reviews[product.idSanPhamChiTiet].media"
+                          :key="media.id"
+                          class="media-item"
+                        >
+                          <img
+                            v-if="media.type === 'image'"
+                            :src="media.url"
+                            :alt="'Hình ảnh đánh giá ' + product.tenSanPham"
+                            class="review-image"
+                          />
+                          <video
+                            v-else-if="media.type === 'video'"
+                            :src="media.url"
+                            controls
+                            class="review-video"
+                          ></video>
+                        </div>
+                      </div>
+                    </div>
+                    <!-- Hiển thị thời gian còn lại để sửa đánh giá -->
+                    <div
+                      v-if="isWithin24Hours(order.reviews)"
+                      class="remaining-time"
+                    >
+                      {{ getRemainingHours(order.reviews) }}
+                    </div>
+                  </div>
+                </div>
+                <!-- Tab "Đánh giá có phản hồi" -->
+                <div
+                  v-if="activeTab === 'Đánh giá có phản hồi' && order.reviews && order.reviews[product.idSanPhamChiTiet]"
+                  class="review-details"
+                >
+                  <div class="review-section">
+                    <h3 class="section-title">Đánh giá sản phẩm</h3>
+                    <!-- Số sao -->
+                    <div class="star-rating-section">
+                      <h4 class="subsection-title">Số sao:</h4>
+                      <div class="star-rating">
+                        <span
+                          v-for="n in 5"
+                          :key="n"
+                          class="star"
+                          :class="{ filled: n <= order.reviews[product.idSanPhamChiTiet].soSao }"
+                        >
+                          ★
+                        </span>
+                      </div>
+                    </div>
+                    <!-- Nội dung đánh giá -->
+                    <div
+                      v-if="order.reviews[product.idSanPhamChiTiet].noiDung"
+                      class="review-content"
+                    >
+                      <h4 class="subsection-title">Nội dung đánh giá:</h4>
+                      <span class="review-label">Đánh giá của bạn:</span>
+                      {{ order.reviews[product.idSanPhamChiTiet].noiDung }}
+                    </div>
+                    <!-- Hình ảnh/Video -->
+                    <div
+                      v-if="order.reviews[product.idSanPhamChiTiet].media && order.reviews[product.idSanPhamChiTiet].media.length"
+                      class="review-media"
+                    >
+                      <h4 class="subsection-title">Hình ảnh/Video:</h4>
+                      <div class="media-container">
+                        <div
+                          v-for="media in order.reviews[product.idSanPhamChiTiet].media"
+                          :key="media.id"
+                          class="media-item"
+                        >
+                          <img
+                            v-if="media.type === 'image'"
+                            :src="media.url"
+                            :alt="'Hình ảnh đánh giá ' + product.tenSanPham"
+                            class="review-image"
+                          />
+                          <video
+                            v-else-if="media.type === 'video'"
+                            :src="media.url"
+                            controls
+                            class="review-video"
+                          ></video>
+                        </div>
+                      </div>
+                    </div>
+                    <!-- Phản hồi từ người bán -->
+                    <div
+                      v-if="order.reviews[product.idSanPhamChiTiet].coPhanHoi"
+                      class="seller-response"
+                    >
+                      <h4 class="subsection-title">Phản hồi từ người bán:</h4>
+                      <span class="response-label">Phản hồi:</span>
+                      {{ order.reviews[product.idSanPhamChiTiet].phanHoi || 'Không có nội dung phản hồi.' }}
+                    </div>
+                  </div>
+                </div>
               </div>
               <div class="product-prices">
                 <span class="discounted-price">₫{{ formatPrice(product.giaSanPham) }}</span>
@@ -65,14 +220,20 @@
               <button class="action-button contact-seller-button" @click="contactSeller">
                 Liên hệ người bán
               </button>
-              <button v-if="!order.daDanhGia" class="action-button rate-button"
-                @click="openRateDialog(order.idHoaDon, order.myOrderClientResponseList)">
+              <button
+                v-if="!order.daDanhGia && isWithin7Days(order.ngayThanhToan)"
+                class="action-button rate-button"
+                @click="openRateDialog(order.idHoaDon, order.myOrderClientResponseList)"
+              >
                 Đánh giá
               </button>
-              <button v-if="order.daDanhGia && !order.coPhanHoi" class="action-button edit-rate-button"
-                @click="openEditRateDialog(order.idHoaDon, order.myOrderClientResponseList)">
+              <!-- <button
+                v-if="order.daDanhGia && isWithin24Hours(order.reviews)"
+                class="action-button edit-rate-button"
+                @click="openEditRateDialog(order.idHoaDon, order.myOrderClientResponseList)"
+              >
                 Sửa đánh giá
-              </button>
+              </button> -->
             </div>
           </div>
         </div>
@@ -82,29 +243,45 @@
         <button class="pagination-button" :disabled="currentPage === 0" @click="prevPage">
           Trước
         </button>
-        <button v-for="page in displayedPages" :key="page"
-          :class="['pagination-button', { active: currentPage === page - 1 }]" @click="changePage(page - 1)">
+        <button
+          v-for="page in displayedPages"
+          :key="page"
+          :class="['pagination-button', { active: currentPage === page - 1 }]"
+          @click="changePage(page - 1)"
+        >
           {{ page }}
         </button>
-        <button class="pagination-button" :disabled="currentPage === totalFilteredPages - 1" @click="nextPage">
+        <button
+          class="pagination-button"
+          :disabled="currentPage === totalFilteredPages - 1"
+          @click="nextPage"
+        >
           Sau
         </button>
       </div>
     </main>
 
-    <RateOrderDialog :is-open="isRateDialogOpen" :order-id="selectedOrderId" :order-products="selectedOrderProducts"
-      :id-san-pham-chi-tiet-list="idSanPhamChiTietList" :is-editing="isEditing"
-      :existing-rating-data="existingRatingData" @close="closeRateDialog" @submit="submitRating" />
+    <RateOrderDialog
+      :is-open="isRateDialogOpen"
+      :order-id="selectedOrderId"
+      :order-products="selectedOrderProducts"
+      :id-san-pham-chi-tiet-list="idSanPhamChiTietList"
+      :is-editing="isEditing"
+      :existing-rating-data="existingRatingData"
+      @close="closeRateDialog"
+      @submit="submitRating"
+    />
   </div>
 </template>
 
 <script setup>
-import { ref, computed, watch, onMounted } from 'vue';
+import { ref, computed, onMounted } from 'vue';
 import { SearchIcon } from 'lucide-vue-next';
 import { getHoaDonAndIdChiTietHoaDon, getMyReview } from '@/Service/ClientService/HoaDon/MyOrderClient';
-import RateOrderDialog from '@/components/Admin/dialogs/DialogDanhGiaSao.vue'; // Giữ import của bạn
+import RateOrderDialog from '@/components/Admin/dialogs/DialogDanhGiaSao.vue';
 import { DanhGiaSanPhamClientService } from '@/Service/ClientService/DanhGiaSanPham/DanhGiaSanPhamClientService';
 import { MediaDanhGiaClientService } from '@/Service/ClientService/MediaDanhGiaClientService/MediaDanhGiaClientService';
+import { PhanHoiDanhGiaClientService } from '@/Service/ClientService/PhanHoiDanhGia/PhanHoiDanhGiaClientService';
 import { useToast } from 'vue-toastification';
 import { debounce } from 'lodash';
 
@@ -127,6 +304,57 @@ const user = ref(JSON.parse(localStorage.getItem('user')) || null);
 const isLoading = ref(false);
 const isEditing = ref(false);
 const existingRatingData = ref([]);
+
+// Hàm kiểm tra thời gian 7 ngày cho đánh giá
+const isWithin7Days = (paymentDate) => {
+  if (!paymentDate) return false;
+  const paymentDateTime = new Date(paymentDate);
+  if (isNaN(paymentDateTime)) return false;
+  const currentDate = new Date();
+  const diffInTime = currentDate - paymentDateTime;
+  const diffInDays = diffInTime / (1000 * 3600 * 24);
+  return diffInDays <= 7;
+};
+
+// Hàm kiểm tra thời gian 24 giờ cho sửa đánh giá
+const isWithin24Hours = (reviews) => {
+  console.log('isWithin24Hours called with reviews:', reviews);
+  if (!reviews || typeof reviews !== 'object') return false;
+  const review = Object.values(reviews)[0]; // Lấy đánh giá đầu tiên
+  if (!review?.ngayDanhGia) return false;
+  const reviewDateTime = new Date(review.ngayDanhGia);
+  if (isNaN(reviewDateTime)) return false;
+  const currentDate = new Date();
+  const diffInTime = currentDate - reviewDateTime;
+  const diffInHours = diffInTime / (1000 * 3600);
+  return diffInHours <= 24;
+};
+
+// Hàm tính số ngày còn lại để đánh giá
+const getRemainingDays = (paymentDate) => {
+  if (!paymentDate) return 'Hết hạn';
+  const paymentDateTime = new Date(paymentDate);
+  if (isNaN(paymentDateTime)) return 'Hết hạn';
+  const currentDate = new Date();
+  const diffInTime = currentDate - paymentDateTime;
+  const diffInDays = diffInTime / (1000 * 3600 * 24);
+  const remainingDays = 7 - diffInDays;
+  return remainingDays > 0 ? `Còn ${Math.ceil(remainingDays)} ngày để đánh giá` : 'Hết hạn';
+};
+
+// Hàm tính số giờ còn lại để sửa đánh giá
+const getRemainingHours = (reviews) => {
+  if (!reviews || typeof reviews !== 'object') return 'Hết hạn sửa';
+  const review = Object.values(reviews)[0]; // Lấy đánh giá đầu tiên
+  if (!review?.ngayDanhGia) return 'Hết hạn sửa';
+  const reviewDateTime = new Date(review.ngayDanhGia);
+  if (isNaN(reviewDateTime)) return 'Hết hạn sửa';
+  const currentDate = new Date();
+  const diffInTime = currentDate - reviewDateTime;
+  const diffInHours = diffInTime / (1000 * 3600);
+  const remainingHours = 24 - diffInHours;
+  return remainingHours > 0 ? `Còn ${Math.ceil(remainingHours)} giờ để sửa đánh giá` : 'Hết hạn sửa';
+};
 
 // Computed: Phân trang phía client
 const totalFilteredPages = computed(() => Math.ceil(filteredOrders.value.length / pageSizeMyOrder.value));
@@ -176,42 +404,94 @@ const allMyOrders = async () => {
 
     isLoading.value = true;
     const res = await getMyReview(0, 1000, user.value.id, searchTerm.value);
+    console.log('getMyReview response:', res.data);
     const orders = Array.isArray(res.data.content) ? res.data.content : [];
+    console.log('Orders:', orders);
 
     const ordersWithCheck = await Promise.all(
       orders.map(async (order) => {
         try {
           const response = await DanhGiaSanPhamClientService.checkDanhGiaVaDaPhanHoi(order.idHoaDon, user.value.id);
+          console.log(`CheckDanhGiaVaDaPhanHoi for order ${order.idHoaDon}:`, response);
+          let reviews = {};
+          if (response.da_danh_gia) {
+            const reviewResponse = await DanhGiaSanPhamClientService.layDanhGiaTheoHoaDon(order.idHoaDon);
+            console.log(`layDanhGiaTheoHoaDon for order ${order.idHoaDon}:`, reviewResponse);
+            if (Array.isArray(reviewResponse.data)) {
+              reviews = await Promise.all(
+                reviewResponse.data.map(async (review) => {
+                  const mediaList = Array.isArray(review.reviewClientResponsesList)
+                    ? review.reviewClientResponsesList
+                    : [];
+                  let phanHoi = '';
+                  let coPhanHoi = false;
+                  let ngayPhanHoi = '';
+                  if (review.idDanhGia) {
+                    try {
+                      const phanHoiResponse = await PhanHoiDanhGiaClientService.layPhanHoiTheoDanhGia(review.idDanhGia);
+                      console.log(`layPhanHoiTheoDanhGia for review ${review.idDanhGia}:`, phanHoiResponse);
+                      if (Array.isArray(phanHoiResponse) && phanHoiResponse.length > 0) {
+                        phanHoi = phanHoiResponse[0].noiDungPhanHoi || '';
+                        coPhanHoi = true;
+                        ngayPhanHoi = phanHoiResponse[0].ngayPhanHoi || '';
+                      }
+                      console.log(`phanHoi set for review ${review.idDanhGia}:`, phanHoi);
+                    } catch (err) {
+                      console.error(`Lỗi khi lấy phản hồi cho đánh giá ${review.idDanhGia}:`, err);
+                    }
+                  }
+                  return {
+                    [review.idSanPhamChiTiet]: {
+                      soSao: review.soSao,
+                      noiDung: review.noiDung || '',
+                      media: mediaList.map((item) => ({
+                        id: item.idMedia,
+                        url: item.urlMedia,
+                        type: item.loaiMedia.toLowerCase(),
+                      })),
+                      phanHoi,
+                      coPhanHoi,
+                      ngayPhanHoi,
+                      idDanhGia: review.idDanhGia,
+                      ngayDanhGia: review.ngayDanhGia || null,
+                    },
+                  };
+                })
+              ).then((results) => {
+                const mergedReviews = results.reduce((acc, curr) => ({ ...acc, ...curr }), {});
+                console.log(`Reviews for order ${order.idHoaDon}:`, mergedReviews);
+                return mergedReviews;
+              });
+            }
+          }
           return {
             ...order,
             daDanhGia: response.da_danh_gia ?? false,
             coPhanHoi: response.co_phan_hoi ?? false,
+            reviews,
           };
         } catch (err) {
           console.error(`Lỗi kiểm tra đánh giá cho đơn hàng ${order.idHoaDon}:`, err);
-          return { ...order, daDanhGia: false, coPhanHoi: false };
+          return { ...order, daDanhGia: false, coPhanHoi: false, reviews: {} };
         }
       })
     );
 
+    console.log('Processed ordersWithCheck:', ordersWithCheck);
     allOrders.value = ordersWithCheck;
-    filteredOrders.value = ordersWithCheck.filter(order => {
+    filteredOrders.value = ordersWithCheck.filter((order) => {
+      const within7Days = isWithin7Days(order.ngayThanhToan);
       if (activeTab.value === 'Chưa đánh giá') {
-        return !order.daDanhGia && order.trangThaiThanhToan === 'Hoàn tất';
+        return !order.daDanhGia && order.trangThaiThanhToan === 'Hoàn tất' && within7Days;
       } else if (activeTab.value === 'Đã đánh giá') {
-        return order.daDanhGia && !order.coPhanHoi && order.trangThaiThanhToan === 'Hoàn tất';
+        return order.daDanhGia && order.trangThaiThanhToan === 'Hoàn tất';
       } else if (activeTab.value === 'Đánh giá có phản hồi') {
         return order.daDanhGia && order.coPhanHoi && order.trangThaiThanhToan === 'Hoàn tất';
       }
       return true;
     });
-    
-
-    totalElements.value = filteredOrders.value.length;
-    totalPages.value = Math.ceil(totalElements.value / pageSizeMyOrder.value);
-    if (currentPage.value >= totalPages.value) {
-      currentPage.value = Math.max(0, totalPages.value - 1);
-    }
+    console.log('Filtered orders:', filteredOrders.value);
+    console.log(`Active tab: ${activeTab.value}, Filtered orders count: ${filteredOrders.value.length}`);
   } catch (error) {
     console.error('Lỗi khi lấy đơn hàng:', error);
     toast.error('Không thể tải danh sách đơn hàng. Vui lòng thử lại.');
@@ -271,6 +551,17 @@ const openRateDialog = async (orderId, products) => {
     return;
   }
 
+  const order = allOrders.value.find((o) => o.idHoaDon === orderId);
+  if (!order) {
+    toast.error('Không tìm thấy đơn hàng!');
+    return;
+  }
+
+  if (!isWithin7Days(order.ngayThanhToan)) {
+    toast.error('Đơn hàng đã quá 7 ngày kể từ ngày thanh toán, không thể đánh giá!');
+    return;
+  }
+
   selectedOrderId.value = orderId;
   selectedOrderProducts.value = Array.from(products);
   isEditing.value = false;
@@ -283,18 +574,19 @@ const openRateDialog = async (orderId, products) => {
       return;
     }
 
-    idSanPhamChiTietList.value = chiTietList.data.map(item => ({
+    idSanPhamChiTietList.value = chiTietList.data.map((item) => ({
       idSanPhamChiTiet: item.idSanPhamChiTiet,
       idChiTietHoaDon: item.idChiTietHoaDon,
-      tenSanPham: products.find(p => p.idSanPhamChiTiet === item.idSanPhamChiTiet)?.tenSanPham || 'Unknown',
+      tenSanPham: products.find((p) => p.idSanPhamChiTiet === item.idSanPhamChiTiet)?.tenSanPham || 'Unknown',
     }));
 
-    selectedOrderProducts.value = selectedOrderProducts.value.map(product => ({
+    selectedOrderProducts.value = selectedOrderProducts.value.map((product) => ({
       ...product,
-      idChiTietHoaDon: chiTietList.data.find(item => item.idSanPhamChiTiet === product.idSanPhamChiTiet)?.idChiTietHoaDon || null,
+      idChiTietHoaDon:
+        chiTietList.data.find((item) => item.idSanPhamChiTiet === product.idSanPhamChiTiet)?.idChiTietHoaDon || null,
     }));
 
-    if (selectedOrderProducts.value.some(p => !p.idSanPhamChiTiet || !p.idChiTietHoaDon)) {
+    if (selectedOrderProducts.value.some((p) => !p.idSanPhamChiTiet || !p.idChiTietHoaDon)) {
       toast.error('Dữ liệu sản phẩm không hợp lệ!');
       return;
     }
@@ -315,12 +607,22 @@ const openEditRateDialog = async (orderId, products) => {
     return;
   }
 
+  const order = allOrders.value.find((o) => o.idHoaDon === orderId);
+  if (!order) {
+    toast.error('Không tìm thấy đơn hàng!');
+    return;
+  }
+
+  if (!isWithin24Hours(order.reviews)) {
+    toast.error('Đã quá 24 giờ kể từ khi đánh giá, không thể sửa!');
+    return;
+  }
+
   selectedOrderId.value = orderId;
   selectedOrderProducts.value = Array.from(products);
   isEditing.value = true;
 
   try {
-    // Lấy chi tiết hóa đơn
     const chiTietList = await getHoaDonAndIdChiTietHoaDon(orderId);
     console.log('Chi tiết hóa đơn response:', chiTietList);
 
@@ -330,26 +632,26 @@ const openEditRateDialog = async (orderId, products) => {
       return;
     }
 
-    idSanPhamChiTietList.value = chiTietList.data.map(item => ({
+    idSanPhamChiTietList.value = chiTietList.data.map((item) => ({
       idSanPhamChiTiet: item.idSanPhamChiTiet,
       idChiTietHoaDon: item.idChiTietHoaDon,
-      tenSanPham: products.find(p => p.idSanPhamChiTiet === item.idSanPhamChiTiet)?.tenSanPham || 'Unknown',
+      tenSanPham: products.find((p) => p.idSanPhamChiTiet === item.idSanPhamChiTiet)?.tenSanPham || 'Unknown',
     }));
     console.log('idSanPhamChiTietList:', idSanPhamChiTietList.value);
 
-    selectedOrderProducts.value = selectedOrderProducts.value.map(product => ({
+    selectedOrderProducts.value = selectedOrderProducts.value.map((product) => ({
       ...product,
-      idChiTietHoaDon: chiTietList.data.find(item => item.idSanPhamChiTiet === product.idSanPhamChiTiet)?.idChiTietHoaDon || null,
+      idChiTietHoaDon:
+        chiTietList.data.find((item) => item.idSanPhamChiTiet === product.idSanPhamChiTiet)?.idChiTietHoaDon || null,
     }));
     console.log('selectedOrderProducts:', selectedOrderProducts.value);
 
-    if (selectedOrderProducts.value.some(p => !p.idSanPhamChiTiet || !p.idChiTietHoaDon)) {
+    if (selectedOrderProducts.value.some((p) => !p.idSanPhamChiTiet || !p.idChiTietHoaDon)) {
       console.error('Invalid product data:', selectedOrderProducts.value);
       toast.error('Dữ liệu sản phẩm không hợp lệ!');
       return;
     }
 
-    // Lấy dữ liệu đánh giá hiện có
     const reviewResponse = await DanhGiaSanPhamClientService.layDanhGiaTheoHoaDon(orderId);
     console.log('DanhGia response:', reviewResponse);
 
@@ -359,14 +661,12 @@ const openEditRateDialog = async (orderId, products) => {
       return;
     }
 
-    // Xử lý dữ liệu đánh giá theo từng sản phẩm
-    existingRatingData.value = reviewResponse.data.map(review => {
-      // Sử dụng reviewClientResponsesList để ánh xạ media
+    existingRatingData.value = reviewResponse.data.map((review) => {
       const mediaList = Array.isArray(review.reviewClientResponsesList) ? review.reviewClientResponsesList : [];
-      const media = mediaList.map(item => ({
+      const media = mediaList.map((item) => ({
         id: item.idMedia,
         url: item.urlMedia,
-        type: item.loaiMedia.toLowerCase(), // Chuyển IMAGE/VIDEO thành image/video
+        type: item.loaiMedia.toLowerCase(),
       }));
 
       return {
@@ -376,12 +676,11 @@ const openEditRateDialog = async (orderId, products) => {
         noiDung: review.noiDung || '',
         media,
         idDanhGia: review.idDanhGia,
+        ngayDanhGia: review.ngayDanhGia || null,
       };
     });
 
     console.log('existingRatingData:', existingRatingData.value);
-
-    // Thêm timeout để đảm bảo dữ liệu được gán trước khi mở dialog
     setTimeout(() => {
       isRateDialogOpen.value = true;
       console.log('Dialog opened after timeout');
@@ -430,8 +729,8 @@ const submitRating = async ({ payload }) => {
       return;
     }
 
-    const isValid = ratings.every(rating =>
-      chiTietList.data.some(chiTiet => chiTiet.idSanPhamChiTiet === rating.idSanPhamChiTiet)
+    const isValid = ratings.every((rating) =>
+      chiTietList.data.some((chiTiet) => chiTiet.idSanPhamChiTiet === rating.idSanPhamChiTiet)
     );
 
     if (!isValid) {
@@ -441,10 +740,9 @@ const submitRating = async ({ payload }) => {
     }
 
     if (isEditing.value) {
-      // Chế độ chỉnh sửa (giữ nguyên logic hiện tại)
       console.log('Đang xử lý cập nhật cho ratings:', ratings);
       const updatePromises = ratings.map(async (rating) => {
-        const existing = existingRatingData.value.find(r => r.idSanPhamChiTiet === rating.idSanPhamChiTiet);
+        const existing = existingRatingData.value.find((r) => r.idSanPhamChiTiet === rating.idSanPhamChiTiet);
         if (!existing) {
           console.error(`Không tìm thấy đánh giá hiện có cho sản phẩm ${rating.idSanPhamChiTiet}`);
           toast.error(`Không tìm thấy đánh giá hiện có cho sản phẩm ${rating.idSanPhamChiTiet}!`);
@@ -484,15 +782,15 @@ const submitRating = async ({ payload }) => {
 
           const mediaPromises = [];
           if (Array.isArray(rating.imageFiles)) {
-            rating.imageFiles.forEach(file => {
+            rating.imageFiles.forEach((file) => {
               if (file && file.name && file.size && file.type) {
                 mediaPromises.push(
                   MediaDanhGiaClientService.uploadMedia(file, existing.idDanhGia)
-                    .then(uploadResponse => {
+                    .then((uploadResponse) => {
                       console.log(`Tải lên ảnh ${file.name} thành công`);
                       return { status: 'fulfilled', value: uploadResponse };
                     })
-                    .catch(err => {
+                    .catch((err) => {
                       console.error(`Lỗi khi tải lên ảnh ${file.name} cho sản phẩm ${rating.idSanPhamChiTiet}:`, err);
                       toast.error(`Không thể tải lên ảnh ${file.name}`);
                       return { status: 'rejected', reason: err };
@@ -505,15 +803,15 @@ const submitRating = async ({ payload }) => {
           }
 
           if (Array.isArray(rating.videoFiles)) {
-            rating.videoFiles.forEach(file => {
+            rating.videoFiles.forEach((file) => {
               if (file && file.name && file.size && file.type) {
                 mediaPromises.push(
                   MediaDanhGiaClientService.uploadMedia(file, existing.idDanhGia)
-                    .then(uploadResponse => {
+                    .then((uploadResponse) => {
                       console.log(`Tải lên video ${file.name} thành công`);
                       return { status: 'fulfilled', value: uploadResponse };
                     })
-                    .catch(err => {
+                    .catch((err) => {
                       console.error(`Lỗi khi tải lên video ${file.name} cho sản phẩm ${rating.idSanPhamChiTiet}:`, err);
                       toast.error(`Không thể tải lên video ${file.name}`);
                       return { status: 'rejected', reason: err };
@@ -536,15 +834,14 @@ const submitRating = async ({ payload }) => {
       });
 
       const updateResults = await Promise.allSettled(updatePromises);
-      const hasErrors = updateResults.some(result => result.status === 'rejected');
+      const hasErrors = updateResults.some((result) => result.status === 'rejected');
       if (hasErrors) {
-        console.error('Lỗi cập nhật:', updateResults.filter(r => r.status === 'rejected'));
+        console.error('Lỗi cập nhật:', updateResults.filter((r) => r.status === 'rejected'));
         toast.error('Cập nhật một số đánh giá thất bại!');
         return;
       }
       toast.success('Cập nhật đánh giá thành công!');
     } else {
-      // Chế độ tạo mới
       console.log('Đang xử lý tạo mới cho ratings:', ratings);
       const danhGiaPromises = ratings.map(async (rating) => {
         const request = {
@@ -562,17 +859,16 @@ const submitRating = async ({ payload }) => {
           console.log(`Tạo đánh giá cho sản phẩm ${rating.idSanPhamChiTiet}:`, danhGiaResponse);
 
           const mediaPromises = [];
-          // Xác thực và xử lý tệp ảnh
           if (Array.isArray(rating.imageFiles)) {
-            rating.imageFiles.forEach(file => {
+            rating.imageFiles.forEach((file) => {
               if (file && file.name && file.size && file.type) {
                 mediaPromises.push(
                   MediaDanhGiaClientService.uploadMedia(file, danhGiaResponse.idDanhGia)
-                    .then(uploadResponse => {
+                    .then((uploadResponse) => {
                       console.log(`Tải lên ảnh ${file.name} thành công`);
                       return { status: 'fulfilled', value: uploadResponse };
                     })
-                    .catch(err => {
+                    .catch((err) => {
                       console.error(`Lỗi khi tải lên ảnh ${file.name} cho sản phẩm ${rating.idSanPhamChiTiet}:`, err);
                       toast.error(`Không thể tải lên ảnh ${file.name}`);
                       return { status: 'rejected', reason: err };
@@ -582,21 +878,18 @@ const submitRating = async ({ payload }) => {
                 console.warn(`Tệp ảnh không hợp lệ cho sản phẩm ${rating.idSanPhamChiTiet}:`, file);
               }
             });
-          } else {
-            console.warn(`imageFiles không phải là mảng cho sản phẩm ${rating.idSanPhamChiTiet}:`, rating.imageFiles);
           }
 
-          // Xác thực và xử lý tệp video
           if (Array.isArray(rating.videoFiles)) {
-            rating.videoFiles.forEach(file => {
+            rating.videoFiles.forEach((file) => {
               if (file && file.name && file.size && file.type) {
                 mediaPromises.push(
                   MediaDanhGiaClientService.uploadMedia(file, danhGiaResponse.idDanhGia)
-                    .then(uploadResponse => {
+                    .then((uploadResponse) => {
                       console.log(`Tải lên video ${file.name} thành công`);
                       return { status: 'fulfilled', value: uploadResponse };
                     })
-                    .catch(err => {
+                    .catch((err) => {
                       console.error(`Lỗi khi tải lên video ${file.name} cho sản phẩm ${rating.idSanPhamChiTiet}:`, err);
                       toast.error(`Không thể tải lên video ${file.name}`);
                       return { status: 'rejected', reason: err };
@@ -606,8 +899,6 @@ const submitRating = async ({ payload }) => {
                 console.warn(`Tệp video không hợp lệ cho sản phẩm ${rating.idSanPhamChiTiet}:`, file);
               }
             });
-          } else {
-            console.warn(`videoFiles không phải là mảng cho sản phẩm ${rating.idSanPhamChiTiet}:`, rating.videoFiles);
           }
 
           await Promise.allSettled(mediaPromises);
@@ -621,9 +912,9 @@ const submitRating = async ({ payload }) => {
       });
 
       const danhGiaResults = await Promise.allSettled(danhGiaPromises);
-      const hasErrors = danhGiaResults.some(result => result.status === 'rejected');
+      const hasErrors = danhGiaResults.some((result) => result.status === 'rejected');
       if (hasErrors) {
-        console.error('Lỗi tạo đánh giá:', danhGiaResults.filter(r => r.status === 'rejected'));
+        console.error('Lỗi tạo đánh giá:', danhGiaResults.filter((r) => r.status === 'rejected'));
         toast.error('Tạo một số đánh giá thất bại!');
         return;
       }
@@ -651,25 +942,28 @@ onMounted(async () => {
 .rate-button {
   background-color: #28a745;
   color: white;
-  padding: 8px 16px;
+  padding: 10px 20px;
   border: none;
-  border-radius: 4px;
+  border-radius: 6px;
   cursor: pointer;
-  transition: background-color 0.3s;
+  font-weight: 500;
+  transition: background-color 0.3s ease, transform 0.2s ease;
 }
 
 .rate-button:hover {
   background-color: #218838;
+  transform: translateY(-2px);
 }
 
 .contact-seller-button,
 .buy-again-button,
 .edit-rate-button {
-  padding: 8px 16px;
+  padding: 10px 20px;
   border: none;
-  border-radius: 4px;
+  border-radius: 6px;
   cursor: pointer;
-  transition: background-color 0.3s;
+  font-weight: 500;
+  transition: background-color 0.3s ease, transform 0.2s ease;
 }
 
 .contact-seller-button {
@@ -679,15 +973,17 @@ onMounted(async () => {
 
 .contact-seller-button:hover {
   background-color: #0056b3;
+  transform: translateY(-2px);
 }
 
 .buy-again-button {
   background-color: #ffc107;
-  color: black;
+  color: #333;
 }
 
 .buy-again-button:hover {
   background-color: #e0a800;
+  transform: translateY(-2px);
 }
 
 .edit-rate-button {
@@ -697,12 +993,149 @@ onMounted(async () => {
 
 .edit-rate-button:hover {
   background-color: #138496;
+  transform: translateY(-2px);
 }
 
 .loading-state {
   text-align: center;
-  padding: 20px;
+  padding: 24px;
   color: #666;
+  font-size: 16px;
+  font-weight: 500;
+}
+
+.review-details {
+  margin-top: 12px;
+  padding: 12px;
+  background-color: #f9f9f9;
+  border-radius: 8px;
+  border: 1px solid #e0e0e0;
+  transition: box-shadow 0.3s ease;
+}
+
+.review-details:hover {
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+}
+
+.review-section {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.section-title {
+  font-size: 16px;
+  font-weight: 600;
+  color: #2c3e50;
+  margin-bottom: 10px;
+  border-bottom: 1px solid #e0e0e0;
+  padding-bottom: 4px;
+}
+
+.subsection-title {
+  font-size: 14px;
+  font-weight: 600;
+  color: #34495e;
+  margin-bottom: 6px;
+}
+
+.star-rating-section {
+  display: flex;
+  flex-direction: column;
+}
+
+.star-rating {
+  display: flex;
+  gap: 6px;
+  font-size: 18px;
+  color: #d1d1d1;
+  margin-bottom: 8px;
+}
+
+.star.filled {
+  color: #f5c518;
+  text-shadow: 0 0 4px rgba(245, 197, 24, 0.5);
+}
+
+.review-content {
+  font-size: 15px;
+  color: #333;
+  line-height: 1.6;
+  font-weight: 400;
+  max-width: 100%;
+  word-wrap: break-word;
+}
+
+.review-content .review-label {
+  font-weight: 600;
+  color: #2c3e50;
+  margin-right: 8px;
+}
+
+.review-media {
+  margin-top: 8px;
+}
+
+.media-container {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+  gap: 12px;
+}
+
+.media-item {
+  position: relative;
+  width: 120px;
+  height: 120px;
+  overflow: hidden;
+  border-radius: 8px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+  transition: transform 0.3s ease;
+}
+
+.media-item:hover {
+  transform: scale(1.05);
+}
+
+.review-image,
+.review-video {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  border-radius: 8px;
+  background-color: #f4f4f4;
+}
+
+
+.review-video {
+  background-color: #000;
+}
+
+.review-video::-webkit-media-controls-panel {
+  background-color: rgba(0, 0, 0, 0.7);
+}
+
+.seller-response {
+  margin-top: 8px;
+  font-size: 14px;
+  color: #555;
+  line-height: 1.6;
+  font-weight: 400;
+  background-color: #e8f0fe;
+  padding: 10px;
+  border-radius: 6px;
+  border-left: 4px solid #007bff;
+}
+
+.seller-response .response-label {
+  font-weight: 600;
+  color: #007bff;
+  margin-right: 8px;
+}
+
+.remaining-time {
+  font-size: 14px;
+  color: #e74c3c;
+  margin-top: 8px;
 }
 </style>
 ```
