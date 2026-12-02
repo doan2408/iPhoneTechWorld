@@ -350,7 +350,7 @@
 </template>
 
 <script setup>
-import { ref, reactive, computed, onMounted } from 'vue'
+import { ref, reactive, computed, onMounted, watch } from 'vue'
 import {
     Clock, User, Phone, Mail, MapPin, Package, CreditCard, ScrollText, Check, XCircle, AlertTriangle,
     CheckCircle, X, Truck, Printer, FileText, Edit, Star, Gem, Crown, CheckSquare, Box, RefreshCcw,
@@ -764,6 +764,11 @@ const xemLichSu = async () => {
         toast.error('Không thể tải lịch sử hóa đơn');
     }
 };
+
+watch(
+  () => route.params.id,
+  () => viewOrderDetail()
+)
 
 onMounted(() => {
     viewOrderDetail()
