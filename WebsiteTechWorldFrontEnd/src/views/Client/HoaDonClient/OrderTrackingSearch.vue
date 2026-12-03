@@ -55,7 +55,7 @@ const handleSubmit = async () => {
 
 const devliveryProcessing = async (data) => {
   router.push({
-      name: "orderTracking",
+    name: "orderTracking",
     params: { id: data[0] },
   });
 };
