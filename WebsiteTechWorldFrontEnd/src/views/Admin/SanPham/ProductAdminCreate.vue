@@ -718,6 +718,7 @@ export default {
                 idMau: variant.idMau,
                 idRom: variant.idRom,
                 idLoai: sanPham.idModelSanPham,
+                idNCC: sanPham.idNhaCungCap
               },
               signal: controller.signal,
             }
