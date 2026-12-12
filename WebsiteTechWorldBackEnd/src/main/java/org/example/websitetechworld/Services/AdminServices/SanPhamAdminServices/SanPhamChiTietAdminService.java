@@ -9,12 +9,14 @@ import org.example.websitetechworld.Enum.KhuyenMai.DoiTuongApDung;
 import org.example.websitetechworld.Enum.KhuyenMai.TrangThaiKhuyenMai;
 import org.example.websitetechworld.Enum.SanPham.TrangThaiSanPham;
 import org.example.websitetechworld.Repository.*;
+import org.example.websitetechworld.util.BatchUtils;
 import org.example.websitetechworld.Services.AdminServices.KhuyenMaiAdminService.KhuyenMaiAdminService;
 import org.example.websitetechworld.exception.BusinessException;
 import org.example.websitetechworld.exception.ResourceNotFoundException;
 import org.modelmapper.ModelMapper;
 import org.modelmapper.TypeToken;
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
@@ -24,6 +26,7 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDateTime;
 import java.util.*;
+import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
@@ -35,6 +38,7 @@ public class SanPhamChiTietAdminService {
     private final RomRepository romRepo;
     private final HoaDonRepository hoaDonRepository;
     private final KhuyenMaiAdminService khuyenMaiAdminService;
+    private final HinhAnhRepository hinhAnhRepository;
 
 
     private void mapRequestToEntity(SanPhamChiTietAdminRepuest req, SanPhamChiTiet entity) {
@@ -137,14 +141,35 @@ public class SanPhamChiTietAdminService {
     }
 
     public Page<SanPhamChiTietHienThiResponse> getAllSanPhamChiTiet(int pageNo, int pageSize, Integer selectedIdKhachHang){
-        Pageable pageable = PageRequest.of(pageNo,pageSize);
-        return sanPhamChiTietRepo
-                .findByIdSanPham_TrangThaiSanPham(TrangThaiSanPham.ACTIVE,pageable)
-                .map(spct -> {
-                    SanPhamChiTietHienThiResponse response = SanPhamChiTietHienThiResponse.converDto(spct);
-                    response.setGiaBan(khuyenMaiAdminService.tinhGiaSauKhuyenMai(spct, selectedIdKhachHang));
-                    return response;
-                });
+        Pageable pageable = PageRequest.of(pageNo, pageSize);
+        Page<SanPhamChiTiet> page = sanPhamChiTietRepo
+                .findByIdSanPham_TrangThaiSanPhamWithDetails(TrangThaiSanPham.ACTIVE, pageable);
+
+        List<SanPhamChiTiet> spcts = page.getContent();
+        if (spcts.isEmpty()) {
+            return new PageImpl<>(Collections.emptyList(), pageable, 0);
+        }
+
+        List<Integer> spctIds = spcts.stream().map(SanPhamChiTiet::getId).toList();
+
+        // Batch fetch hình ảnh cho toàn bộ trang
+        Map<Integer, List<HinhAnh>> imgsBySpctId = BatchUtils.batchFetchGrouped(
+                spctIds,
+                batch -> hinhAnhRepository.findByIdSanPhamChiTiet_IdIn(batch),
+                ha -> ha.getIdSanPhamChiTiet() != null ? ha.getIdSanPhamChiTiet().getId() : null
+        );
+
+        List<SanPhamChiTietHienThiResponse> responses = spcts.stream().map(spct -> {
+            SanPhamChiTietHienThiResponse response = SanPhamChiTietHienThiResponse.converDto(spct);
+            List<HinhAnh> imgs = imgsBySpctId.getOrDefault(spct.getId(), Collections.emptyList());
+            if (!imgs.isEmpty()) {
+                response.setUrl(imgs.getFirst().getUrl());
+            }
+            response.setGiaBan(khuyenMaiAdminService.tinhGiaSauKhuyenMai(spct, selectedIdKhachHang));
+            return response;
+        }).collect(Collectors.toList());
+
+        return new PageImpl<>(responses, pageable, page.getTotalElements());
     }
 
 

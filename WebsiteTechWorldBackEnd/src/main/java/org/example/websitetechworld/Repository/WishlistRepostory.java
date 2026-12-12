@@ -19,8 +19,8 @@ public interface WishlistRepostory extends JpaRepository<Wishlist, Integer> {
                     SELECT 1
                     FROM wishlist
                     WHERE khac_hang_id = :idKhachHang AND chi_tiet_san_pham_id = :idSanPhamChiTiet
-                )THEN CAST(1 AS BIT)
-                ELSE CAST(0 AS BIT)
+                )THEN 1
+                ELSE 0
            END AS is_exists
     """,nativeQuery = true)
     boolean existsWishList(@Param("idKhachHang") Integer idKhachHang, @Param("idSanPhamChiTiet") Integer idSanPhamChiTiet);

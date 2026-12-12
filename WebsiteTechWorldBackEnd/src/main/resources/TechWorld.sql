@@ -662,18 +662,18 @@ VALUES
 -- Table phieu_giam_gia
 INSERT INTO phieu_giam_gia (ma_giam_gia, ten_giam_gia, loai_giam_gia, gia_tri_giam_gia, gia_tri_don_hang_toi_thieu, gia_tri_giam_gia_toi_da, ngay_bat_dau, ngay_ket_thuc, dieu_kien_ap_dung, hang_toi_thieu, so_luong, so_diem_can_de_doi, trang_thai_phieu_giam_gia, trang_thai_phat_hanh)
 VALUES
-    (N'VC001', N'Giảm giá iPhone 10%', N'Phần trăm', 10.00, 0.00, 200000.00, '2025-05-01', '2025-09-02', N'Áp dụng cho đơn iPhone từ 1 triệu', N'SILVER', 100, 1000.00, N'ACTIVE', N'ISSUED'),
-    (N'VC002', N'Giảm 200K iPhone', N'Cố định', 200000.00, 2000000.00, 200000.00, '2025-04-15', '2025-09-02', N'Đơn iPhone từ 2 triệu', N'GOLD', 50, 200000.00, N'NOT_STARTED', N'ISSUED'),
-    (N'VC003', N'Flash Sale iPhone 15%', N'Phần trăm', 15.00, 500000.00, 300000.00, '2025-06-01', '2025-09-02', N'Flash sale iPhone cuối tuần', N'MEMBER', 200, 50000.00, N'NOT_STARTED', N'ISSUED'),
-    (N'VC004', N'Giảm 500K iPhone VIP', N'Cố định', 500000.00, 5000000.00, 500000.00, '2025-03-01', '2025-09-02', N'Đơn iPhone từ 5 triệu', N'DIAMOND', 20, 500000.00, N'EXPIRED', N'ISSUED'),
-    (N'VC005', N'Giảm giá iPhone 12%', N'Phần trăm', 12.00, 1500000.00, 250000.00, '2025-06-15', '2025-09-02', N'Áp dụng cho đơn iPhone từ 1.5 triệu', N'SILVER', 120, 120000.00, N'NOT_STARTED', N'ISSUED'),
-    (N'VC006', N'Flash Sale iPhone 20%', N'Phần trăm', 20.00, 800000.00, 400000.00, '2025-07-01', '2025-09-02', N'Flash sale iPhone hàng tuần', N'MEMBER', 250, 60000.00, N'NOT_STARTED', N'ISSUED'),
-    (N'VC007', N'Giảm 600K iPhone VIP', N'Cố định', 600000.00, 6000000.00, 600000.00, '2025-04-01', '2025-09-02', N'Đơn iPhone từ 6 triệu', N'DIAMOND', 25, 600000.00, N'EXPIRED', N'ISSUED'),
-    (N'VC008', N'Giảm giá iPhone 7%', N'Phần trăm', 7.00, 1100000.00, 130000.00, '2025-05-15', '2025-09-02', N'Áp dụng cho đơn iPhone từ 1.1 triệu', N'SILVER', 110, 110000.00, N'ACTIVE', N'ISSUED'),
-    (N'VC009', N'Giảm 250K iPhone', N'Cố định', 250000.00, 2500000.00, 250000.00, '2025-04-20', '2025-09-02', N'Đơn iPhone từ 2.5 triệu', N'GOLD', 55, 220000.00, N'ACTIVE', N'ISSUED'),
-    (N'VC010', N'Flash Sale iPhone 10%', N'Phần trăm', 10.00, 600000.00, 200000.00, '2025-07-15', '2025-09-02', N'Flash sale iPhone hàng tuần', N'MEMBER', 220, 55000.00, N'NOT_STARTED', N'ISSUED'),
-    (N'VC011', N'Giảm 700K iPhone VIP', N'Cố định', 700000.00, 7000000.00, 700000.00, '2025-03-15', '2025-09-02', N'Đơn iPhone từ 7 triệu', N'DIAMOND', 30, 700000.00, N'EXPIRED', N'ISSUED'),
-    (N'VC012', N'Giảm 6% iPhone 14', N'Phần trăm', 6.00, 1300000.00, 120000.00, '2025-06-20', '2025-09-02', N'Áp dụng iPhone 14', N'GOLD', 160, 85000.00, N'NOT_STARTED', N'ISSUED');
+    (N'VC001', N'Giảm giá iPhone 10%', N'Phần trăm', 10.00, 0.00, 200000.00, '2026-10-02', '2026-12-31', N'Áp dụng cho đơn iPhone từ 1 triệu', N'SILVER', 100, 1000.00, N'ACTIVE', N'ISSUED'),
+    (N'VC002', N'Giảm 200K iPhone', N'Cố định', 200000.00, 2000000.00, 200000.00, '2026-10-04', '2026-12-31', N'Đơn iPhone từ 2 triệu', N'GOLD', 50, 200000.00, N'ACTIVE', N'ISSUED'),
+    (N'VC003', N'Flash Sale iPhone 15%', N'Phần trăm', 15.00, 500000.00, 300000.00, '2026-10-06', '2026-12-31', N'Flash sale iPhone cuối tuần', N'MEMBER', 200, 50000.00, N'ACTIVE', N'ISSUED'),
+    (N'VC004', N'Giảm 500K iPhone VIP', N'Cố định', 500000.00, 5000000.00, 500000.00, '2026-10-08', '2026-12-31', N'Đơn iPhone từ 5 triệu', N'DIAMOND', 20, 500000.00, N'ACTIVE', N'ISSUED'),
+    (N'VC005', N'Giảm giá iPhone 12%', N'Phần trăm', 12.00, 1500000.00, 250000.00, '2026-10-10', '2026-12-31', N'Áp dụng cho đơn iPhone từ 1.5 triệu', N'SILVER', 120, 120000.00, N'ACTIVE', N'ISSUED'),
+    (N'VC006', N'Flash Sale iPhone 20%', N'Phần trăm', 20.00, 800000.00, 400000.00, '2026-10-12', '2026-12-31', N'Flash sale iPhone hàng tuần', N'MEMBER', 250, 60000.00, N'ACTIVE', N'ISSUED'),
+    (N'VC007', N'Giảm 600K iPhone VIP', N'Cố định', 600000.00, 6000000.00, 600000.00, '2026-10-14', '2026-12-31', N'Đơn iPhone từ 6 triệu', N'DIAMOND', 25, 600000.00, N'ACTIVE', N'ISSUED'),
+    (N'VC008', N'Giảm giá iPhone 7%', N'Phần trăm', 7.00, 1100000.00, 130000.00, '2026-10-16', '2026-12-31', N'Áp dụng cho đơn iPhone từ 1.1 triệu', N'SILVER', 110, 110000.00, N'ACTIVE', N'ISSUED'),
+    (N'VC009', N'Giảm 250K iPhone', N'Cố định', 250000.00, 2500000.00, 250000.00, '2026-10-18', '2026-12-31', N'Đơn iPhone từ 2.5 triệu', N'GOLD', 55, 220000.00, N'ACTIVE', N'ISSUED'),
+    (N'VC010', N'Flash Sale iPhone 10%', N'Phần trăm', 10.00, 600000.00, 200000.00, '2026-10-20', '2026-12-31', N'Flash sale iPhone hàng tuần', N'MEMBER', 220, 55000.00, N'ACTIVE', N'ISSUED'),
+    (N'VC011', N'Giảm 700K iPhone VIP', N'Cố định', 700000.00, 7000000.00, 700000.00, '2026-10-22', '2026-12-31', N'Đơn iPhone từ 7 triệu', N'DIAMOND', 30, 700000.00, N'ACTIVE', N'ISSUED'),
+    (N'VC012', N'Giảm 6% iPhone 14', N'Phần trăm', 6.00, 1300000.00, 120000.00, '2026-10-24', '2026-12-31', N'Áp dụng iPhone 14', N'GOLD', 160, 85000.00, N'ACTIVE', N'ISSUED');
 
 
 
@@ -803,7 +803,7 @@ VALUES
     (N'Apple A15 Bionic', N'Apple', N'6 nhân', N'3.2 GHz', N'4nm', N'8MB', N'15W', '2022-09-01'),
     (N'Apple A14 Bionic', N'Apple', N'6 nhân', N'3.2 GHz', N'5nm', N'8MB', N'15W', '2021-09-01'),
     (N'Apple A12 Bionic', N'Apple', N'6 nhân', N'3.0 GHz', N'5nm', N'8MB', N'15W', '2020-09-01'),
-    (N'Apple A18 Pro', N'Apple', N'6 nhân', N'3.8 GHz', N'3nm', N'10MB', N'15W', '2025-09-01'),
+    (N'Apple A18 Pro', N'Apple', N'6 nhân', N'3.8 GHz', N'3nm', N'10MB', N'15W', '2026-10-01'),
     (N'Apple A17 Bionic', N'Apple', N'6 nhân', N'3.5 GHz', N'3nm', N'9MB', N'15W', '2024-09-01'),
     (N'Apple A16 Pro', N'Apple', N'6 nhân', N'3.6 GHz', N'3nm', N'11MB', N'15W', '2023-09-01'),
     (N'Apple A15 Pro', N'Apple', N'6 nhân', N'3.3 GHz', N'4nm', N'9MB', N'15W', '2022-09-01'),
@@ -1101,11 +1101,11 @@ VALUES
 -- Insert gio_hang_chi_tiet (sample cart items)
 INSERT INTO gio_hang_chi_tiet (id_gio_hang, id_san_pham_chi_tiet, so_luong, gia, ngay_them)
 VALUES
-    (1, 1, 2, 20000000.00, '2025-01-20'),
-    (2, 5, 1, 25000000.00, '2025-01-20'),
-    (3, 11, 1, 15000000.00, '2025-01-21'),
-    (4, 21, 1, 12000000.00, '2025-01-21'),
-    (5, 25, 1, 10000000.00, '2025-01-22');
+    (1, 1, 2, 20000000.00, '2026-10-20'),
+    (2, 5, 1, 25000000.00, '2026-10-20'),
+    (3, 11, 1, 15000000.00, '2026-10-21'),
+    (4, 21, 1, 12000000.00, '2026-10-21'),
+    (5, 25, 1, 10000000.00, '2026-10-22');
 
 -- Insert ly_do_xu_ly
 INSERT INTO ly_do_xu_ly (ten_ly_do, loai_vu_viec)

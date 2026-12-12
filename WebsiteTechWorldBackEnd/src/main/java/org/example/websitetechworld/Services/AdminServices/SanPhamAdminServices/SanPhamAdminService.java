@@ -441,17 +441,33 @@ public class SanPhamAdminService {
 
         // === Bước 3: Xử lý quan hệ với nhà cung cấp ===
         if (sanPhamAdminRequest.getIdNhaCungCaps() != null && !sanPhamAdminRequest.getIdNhaCungCaps().isEmpty()) {
-            for (Integer idNhaCungCap : sanPhamAdminRequest.getIdNhaCungCaps()) {
-                NhaCungCap nhaCungCap = nhaCungCapRepository.findById(idNhaCungCap)
-                        .orElseThrow(() -> new NotFoundException("Không tìm thấy nhà cung cấp với ID: " + idNhaCungCap));
+            // ✅ Batch: thay N lần findById() bằng findAllById() + Map
+            Map<Integer, NhaCungCap> nccMap = nhaCungCapRepository
+                    .findAllById(sanPhamAdminRequest.getIdNhaCungCaps())
+                    .stream()
+                    .collect(Collectors.toMap(NhaCungCap::getId, n -> n));
 
-                // Kiểm tra xem quan hệ đã tồn tại chưa
-                if (!nhaCungCapSpRepository.existsByNhaCungCapAndSanPham(nhaCungCap, sanPham)) {
+            // Kiểm tra các NCC đã liên kết với sản phẩm này
+            List<NhaCungCapSp> existingNcc = nhaCungCapSpRepository.findBySanPham_Id(sanPham.getId());
+            Set<Integer> existingNccIds = existingNcc.stream()
+                    .map(n -> n.getNhaCungCap().getId())
+                    .collect(Collectors.toSet());
+
+            List<NhaCungCapSp> newNccSps = new ArrayList<>();
+            for (Integer idNhaCungCap : sanPhamAdminRequest.getIdNhaCungCaps()) {
+                NhaCungCap nhaCungCap = nccMap.get(idNhaCungCap);
+                if (nhaCungCap == null) {
+                    throw new NotFoundException("Không tìm thấy nhà cung cấp với ID: " + idNhaCungCap);
+                }
+                if (!existingNccIds.contains(idNhaCungCap)) {
                     NhaCungCapSp nhaCungCapSp = new NhaCungCapSp();
                     nhaCungCapSp.setNhaCungCap(nhaCungCap);
                     nhaCungCapSp.setSanPham(sanPham);
-                    nhaCungCapSpRepository.save(nhaCungCapSp);
+                    newNccSps.add(nhaCungCapSp);
                 }
+            }
+            if (!newNccSps.isEmpty()) {
+                nhaCungCapSpRepository.saveAll(newNccSps);
             }
         }
 
@@ -1040,14 +1056,24 @@ public class SanPhamAdminService {
 
         nhaCungCapSpRepository.deleteBySanPham_Id(sanPham.getId());
         if (sanPhamAdminRequest.getIdNhaCungCaps() != null && !sanPhamAdminRequest.getIdNhaCungCaps().isEmpty()) {
-            for (Integer idNhaCungCap : sanPhamAdminRequest.getIdNhaCungCaps()) {
-                NhaCungCap nhaCungCap = nhaCungCapRepository.findById(idNhaCungCap)
-                        .orElseThrow(() -> new NotFoundException("Không tìm thấy nhà cung cấp với ID: " + idNhaCungCap));
-                NhaCungCapSp nhaCungCapSp = new NhaCungCapSp();
-                nhaCungCapSp.setNhaCungCap(nhaCungCap);
-                nhaCungCapSp.setSanPham(sanPham);
-                nhaCungCapSpRepository.save(nhaCungCapSp);
-            }
+            // ✅ Batch: thay N lần findById(NCC) + N lần save() bằng findAllById() + saveAll()
+            Map<Integer, NhaCungCap> nccMap = nhaCungCapRepository
+                    .findAllById(sanPhamAdminRequest.getIdNhaCungCaps())
+                    .stream()
+                    .collect(Collectors.toMap(NhaCungCap::getId, n -> n));
+
+            // sanPham bị reassign ở cuối method → cần final ref cho lambda
+            final SanPham sanPhamRef = sanPham;
+            List<NhaCungCapSp> nccSps = sanPhamAdminRequest.getIdNhaCungCaps().stream()
+                    .map(idNcc -> {
+                        NhaCungCap ncc = nccMap.get(idNcc);
+                        if (ncc == null) throw new NotFoundException("Không tìm thấy nhà cung cấp với ID: " + idNcc);
+                        NhaCungCapSp sp = new NhaCungCapSp();
+                        sp.setNhaCungCap(ncc);
+                        sp.setSanPham(sanPhamRef);
+                        return sp;
+                    }).collect(Collectors.toList());
+            nhaCungCapSpRepository.saveAll(nccSps);
         }
 
         // Cập nhật model sản phẩm nếu có
@@ -1071,6 +1097,18 @@ public class SanPhamAdminService {
         // === Bước 5: Xử lý chi tiết sản phẩm ===
         Set<SanPhamChiTiet> updatedChiTietSet = new HashSet<>();
         if (sanPhamAdminRequest.getSanPhamChiTiets() != null && !sanPhamAdminRequest.getSanPhamChiTiets().isEmpty()) {
+
+            // ✅ Batch: pre-fetch tất cả MauSac và ROM cần dùng trước vòng lập
+            Set<Integer> mauIds = sanPhamAdminRequest.getSanPhamChiTiets().stream()
+                    .map(SanPhamChiTietAdminRepuest::getIdMau).filter(Objects::nonNull).collect(Collectors.toSet());
+            Set<Integer> romIds = sanPhamAdminRequest.getSanPhamChiTiets().stream()
+                    .map(SanPhamChiTietAdminRepuest::getIdRom).filter(Objects::nonNull).collect(Collectors.toSet());
+
+            Map<Integer, MauSac> mauMap = mauSacRepository.findAllById(mauIds).stream()
+                    .collect(Collectors.toMap(MauSac::getId, m -> m));
+            Map<Integer, Rom> romMap = romRepository.findAllById(romIds).stream()
+                    .collect(Collectors.toMap(Rom::getId, r -> r));
+
             for (SanPhamChiTietAdminRepuest rq : sanPhamAdminRequest.getSanPhamChiTiets()) {
                 SanPhamChiTiet chiTiet;
                 if (rq.getId() != null) {
@@ -1087,10 +1125,10 @@ public class SanPhamAdminService {
 
                 // Cập nhật màu sắc và ROM
                 chiTiet.setIdMau(rq.getIdMau() != null
-                        ? mauSacRepository.findById(rq.getIdMau()).orElseThrow(() -> new NotFoundException("Không tìm thấy màu sắc với ID: " + rq.getIdMau()))
+                        ? Optional.ofNullable(mauMap.get(rq.getIdMau())).orElseThrow(() -> new NotFoundException("Không tìm thấy màu sắc với ID: " + rq.getIdMau()))
                         : null);
                 chiTiet.setIdRom(rq.getIdRom() != null
-                        ? romRepository.findById(rq.getIdRom()).orElseThrow(() -> new NotFoundException("Không tìm thấy ROM với ID: " + rq.getIdRom()))
+                        ? Optional.ofNullable(romMap.get(rq.getIdRom())).orElseThrow(() -> new NotFoundException("Không tìm thấy ROM với ID: " + rq.getIdRom()))
                         : null);
 
                 // Lưu chi tiết sản phẩm
@@ -1154,20 +1192,21 @@ public class SanPhamAdminService {
                             .collect(Collectors.toList());
                     imeiReposiory.deleteAll(oldImeis);
 
+                    // ✅ Batch: thay N lần findBySoImei() bằng 1 lần findBySoImeiIn() + Map
+                    Map<String, Imei> existingImeiMap = imeiReposiory.findBySoImeiIn(imeisFromFE)
+                            .stream()
+                            .collect(Collectors.toMap(Imei::getSoImei, imei -> imei));
+
                     // Thêm hoặc cập nhật IMEI
                     List<Imei> imeiMoi = new ArrayList<>();
                     for (String soImei : imeisFromFE) {
-                        // Kiểm tra xem IMEI có tồn tại trong cơ sở dữ liệu không
-                        Optional<Imei> existingImei = Optional.ofNullable(imeiReposiory.findBySoImei(soImei));
-                        Imei imei;
+                        Imei imei = existingImeiMap.get(soImei);
 
-                        if (existingImei.isPresent()) {
-                            imei = existingImei.get();
-                            // Nếu IMEI đã thuộc biến thể hiện tại, giữ nguyên
+                        if (imei != null) {
+                            // IMEI đã tồn tại
                             if (imei.getIdSanPhamChiTiet().getId().equals(chiTietSaved.getId())) {
                                 imei.setTrangThaiImei(TrangThaiImei.AVAILABLE);
                             } else {
-                                // Chuyển IMEI sang biến thể hiện tại nếu trạng thái là AVAILABLE
                                 if (imei.getTrangThaiImei() == TrangThaiImei.AVAILABLE) {
                                     imei.setIdSanPhamChiTiet(chiTietSaved);
                                     imei.setTrangThaiImei(TrangThaiImei.AVAILABLE);

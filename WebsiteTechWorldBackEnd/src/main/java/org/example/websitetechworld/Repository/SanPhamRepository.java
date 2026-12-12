@@ -32,21 +32,21 @@ public interface SanPhamRepository extends JpaRepository<SanPham, Integer> {
         COALESCE(sl.tong_so_luong, 0) AS so_luong,
         ha_min.url AS url,
         xx.ma_xuat_xu
-    FROM san_pham AS sp
-    JOIN model_san_pham AS msp ON msp.id_model_san_pham = sp.id_model_san_pham
-    JOIN xuat_xu AS xx on xx.id_xuat_xu = msp.id_xuat_xu
-    JOIN loai AS l ON l.id_loai = msp.id_loai
+    FROM san_pham sp
+    JOIN model_san_pham msp ON msp.id_model_san_pham = sp.id_model_san_pham
+    JOIN xuat_xu xx on xx.id_xuat_xu = msp.id_xuat_xu
+    JOIN loai l ON l.id_loai = msp.id_loai
     LEFT JOIN (
-        SELECT id_san_pham, SUM(so_luong) AS tong_so_luong
+        SELECT id_san_pham, SUM(so_luong) tong_so_luong
         FROM san_pham_chi_tiet
         GROUP BY id_san_pham
-    ) AS sl ON sl.id_san_pham = sp.id_san_pham
+    ) sl ON sl.id_san_pham = sp.id_san_pham
     LEFT JOIN (
-        SELECT spct.id_san_pham, MIN(ha.url) AS url
-        FROM san_pham_chi_tiet AS spct
-        JOIN hinh_anh AS ha ON ha.id_san_pham_chi_tiet = spct.id_san_pham_chi_tiet
+        SELECT spct.id_san_pham, MIN(ha.url) url
+        FROM san_pham_chi_tiet spct
+        JOIN hinh_anh ha ON ha.id_san_pham_chi_tiet = spct.id_san_pham_chi_tiet
         GROUP BY spct.id_san_pham
-    ) AS ha_min ON ha_min.id_san_pham = sp.id_san_pham
+    ) ha_min ON ha_min.id_san_pham = sp.id_san_pham
     WHERE 
         (:keyword IS NULL OR :keyword = '' OR 
          LOWER(sp.ma_san_pham) LIKE LOWER(CONCAT(:keyword, '%')) OR 
@@ -57,10 +57,10 @@ public interface SanPhamRepository extends JpaRepository<SanPham, Integer> {
     """,
             countQuery = """
     SELECT COUNT(DISTINCT sp.id_san_pham)
-    FROM san_pham AS sp
-    JOIN model_san_pham AS msp ON msp.id_model_san_pham = sp.id_model_san_pham
-    JOIN xuat_xu AS xx on xx.id_xuat_xu = msp.id_xuat_xu
-    JOIN loai AS l ON l.id_loai = l.id_loai
+    FROM san_pham sp
+    JOIN model_san_pham msp ON msp.id_model_san_pham = sp.id_model_san_pham
+    JOIN xuat_xu xx on xx.id_xuat_xu = msp.id_xuat_xu
+    JOIN loai l ON l.id_loai = l.id_loai
     WHERE 
         (:keyword IS NULL OR :keyword = '' OR 
          LOWER(sp.ma_san_pham) LIKE LOWER(CONCAT(:keyword, '%')) OR 
@@ -77,19 +77,17 @@ public interface SanPhamRepository extends JpaRepository<SanPham, Integer> {
 
     @Query(value = """
         SELECT DISTINCT
-            LEFT(ten_san_pham, 
-                CHARINDEX(' ', ten_san_pham + ' ', CHARINDEX(' ', ten_san_pham + ' ') + 1) - 1
-            ) AS ten_dong_san_pham
+            SUBSTR(ten_san_pham, 1, INSTR(ten_san_pham || ' ', ' ', 1, 2) - 1
+            ) ten_dong_san_pham
         FROM san_pham
         """,
             countQuery = """
         SELECT COUNT(*) FROM (
             SELECT DISTINCT
-                LEFT(ten_san_pham, 
-                    CHARINDEX(' ', ten_san_pham + ' ', CHARINDEX(' ', ten_san_pham + ' ') + 1) - 1
-                ) AS ten_dong_san_pham
+                SUBSTR(ten_san_pham, 1, INSTR(ten_san_pham || ' ', ' ', 1, 2) - 1
+                ) ten_dong_san_pham
             FROM san_pham
-        ) AS temp
+        ) temp
         """,
             nativeQuery = true)
     Page<String> findTenDongSanPham(Pageable pageable);
@@ -154,10 +152,11 @@ public interface SanPhamRepository extends JpaRepository<SanPham, Integer> {
 
     //get list anh cua ctsp
     @Query(value = """
-    select top 1 hinh_anh.url from hinh_anh
+    select hinh_anh.url from hinh_anh
     join san_pham_chi_tiet spct on spct.id_san_pham_chi_tiet = hinh_anh.id_san_pham_chi_tiet
     where spct.id_san_pham = :idSp
     order by spct.id_san_pham_chi_tiet asc
+    fetch first 1 rows only
     """, nativeQuery = true)
     List<String> getFirstAnh(@Param("idSp") Integer idSp);
 
@@ -191,7 +190,7 @@ public interface SanPhamRepository extends JpaRepository<SanPham, Integer> {
 
     //get thong so theo rom
     @Query(value = """
-        select top 1
+        select
                 c.chip_xu_ly, r.dung_luong_ram, rom.dung_luong_rom,
             	mh.ten_man_hinh, mh.kich_thuoc, mh.loai_man_hinh, mh.do_phan_giai, mh.tan_so_quet, mh.do_sang, mh.chat_lieu_kinh,
             	cms.do_phan_giai, cmt.do_phan_giai,
@@ -211,6 +210,7 @@ public interface SanPhamRepository extends JpaRepository<SanPham, Integer> {
             	join san_pham_chi_tiet spct on spct.id_san_pham = sp.id_san_pham
             	join rom on spct.id_rom = rom.id_rom
     	WHERE sp.id_san_pham = :idSanPham AND rom.id_rom = :idRom
+        FETCH FIRST 1 ROWS ONLY
     """, nativeQuery = true)
     ThongSoResponse getThongSoByIdSpct(@Param("idSanPham") Integer idSanPham, @Param("idRom") Integer idRom);
 
@@ -230,7 +230,7 @@ public interface SanPhamRepository extends JpaRepository<SanPham, Integer> {
     List<SanPham> findAllByIdModelSanPham_IdModelSanPham(Integer idModelSanPham);
 
     @Query(value = """
-        select top 1
+        select
                 c.chip_xu_ly, r.dung_luong_ram, rom.dung_luong_rom,
             	mh.ten_man_hinh, mh.kich_thuoc, mh.loai_man_hinh, mh.do_phan_giai, mh.tan_so_quet, mh.do_sang, mh.chat_lieu_kinh,
             	cms.do_phan_giai, cmt.do_phan_giai,
@@ -254,6 +254,7 @@ public interface SanPhamRepository extends JpaRepository<SanPham, Integer> {
             	join loai loai on mdsp.id_loai = loai.id_loai
     	WHERE sp.id_san_pham = :idSanPham
         ORDER BY rom.dung_luong_rom ASC
+        FETCH FIRST 1 ROWS ONLY
     """, nativeQuery = true)
     ThongSoCompareResponse getThongSoByIdSp(@Param("idSanPham") Integer idSanPham);
 

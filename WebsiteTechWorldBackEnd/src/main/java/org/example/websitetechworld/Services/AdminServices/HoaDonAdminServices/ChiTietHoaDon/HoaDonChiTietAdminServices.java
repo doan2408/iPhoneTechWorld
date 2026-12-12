@@ -70,10 +70,15 @@ public class HoaDonChiTietAdminServices {
         SanPhamChiTiet sanPhamChiTiet = sanPhamChiTietRepository.findById(request.getIdSanPhamChiTiet())
                 .orElseThrow(() -> new IllegalArgumentException("Sản phẩm chi tiết không tồn tại"));
         List<String> imeiIdsFromRequest = request.getImeiIds();
-        for (String soImei : imeiIdsFromRequest) {
-            boolean imeiDaBanTonTai = imeiDaBanRepository.existsBySoImeiAndTrangThai(soImei,TrangThaiImei.RESERVED);
-            if (imeiDaBanTonTai) {
-                throw new IllegalArgumentException("IMEI " + soImei + " đã được thêm vào hóa đơn khác.");
+
+        // ✅ Batch check: thay N lần existsBySoImeiAndTrangThai() bằng 1 query IN
+        //    Tìm tất cả IMEI đã được RESERVED trong 1 lần query
+        if (imeiIdsFromRequest != null && !imeiIdsFromRequest.isEmpty()) {
+            List<String> imeisDaReserved = imeiDaBanRepository.findSoImeiInAndTrangThai(
+                    imeiIdsFromRequest, TrangThaiImei.RESERVED);
+            if (!imeisDaReserved.isEmpty()) {
+                throw new IllegalArgumentException(
+                        "Các IMEI sau đã được thêm vào hóa đơn khác: " + String.join(", ", imeisDaReserved));
             }
         }
         //check de cap nhat so neu neu ton tai

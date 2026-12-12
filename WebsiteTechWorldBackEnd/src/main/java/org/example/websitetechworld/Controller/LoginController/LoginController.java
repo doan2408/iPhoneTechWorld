@@ -36,7 +36,7 @@ import java.util.stream.Collectors;
 
 @RestController
 @RequiredArgsConstructor
-@RequestMapping("/api/auth/")
+@RequestMapping("/api/auth")
 public class LoginController {
     private final AuthenticationManager authenticationManager;
     private final UserDetailsService userDetailsService;

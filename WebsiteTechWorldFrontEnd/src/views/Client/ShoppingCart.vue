@@ -196,13 +196,16 @@ const user = ref(JSON.parse(localStorage.getItem("user")) || null);
 
 const getNextUpdateDelay = async () => {
     try {
-        const response = await nextDelayClient()
-        const delay = Math.max(1000, response.delay || 60_000);
-        return delay;
+        const response = await nextDelayClient();
+        let delay = response.delay || 60_000;
+        // Tránh lỗi tràn số nguyên 32-bit (2^31 - 1 = 2,147,483,647) trong setInterval của trình duyệt
+        if (delay > 2147483647 || delay <= 0 || delay > 60_000) {
+            delay = 60_000; // Poll an toàn mỗi 60 giây
+        }
+        return Math.max(5000, delay);
     } catch (error) {
         if (error.name !== 'AbortError') {
             console.error('Không thể lấy thời gian cập nhật:', error);
-            toast.error('Không thể lấy thời gian cập nhật');
         }
         return 60_000;
     }
@@ -215,7 +218,7 @@ onMounted(async () => {
     window.scrollTo({ top: 0, left: 0, behavior: "smooth" });
     const initialDelay = await getNextUpdateDelay();
     statusUpdateInterval = setInterval(() => {
-        fetchCart()
+        fetchCart();
     }, initialDelay);
 });
 
@@ -227,11 +230,10 @@ onUnmounted(() => {
 });
 
 const guiLenHeader = () => {
-    store.commit('headerState/setCartItemCount', count.value)
-}
+    store.commit('headerState/setCartItemCount', count.value);
+};
 
 async function fetchCart() {
-    cartData.value = [];
     try {
         if (user.value?.id) {
             const response = await cartService.getCart(user.value.id);

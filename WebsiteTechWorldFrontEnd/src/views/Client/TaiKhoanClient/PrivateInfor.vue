@@ -1,99 +1,159 @@
 <template>
-  <div class="profile-container">
-    <h2 class="profile-title">Thông Tin Cá Nhân</h2>
+  <div class="profile-page">
+    <div class="profile-layout">
 
-    <div v-if="isLoading" class="loading">Đang tải...</div>
+      <!-- ── Sidebar nav ── -->
+      <aside class="profile-sidebar">
+        <div class="sidebar-avatar">
+          <div class="avatar-circle">
+            {{ (userDetail.tenKhachHang || userDetail.taiKhoan || 'U').charAt(0).toUpperCase() }}
+          </div>
+          <div class="sidebar-name">{{ userDetail.tenKhachHang || userDetail.taiKhoan || 'Người dùng' }}</div>
+          <div class="sidebar-email">{{ userDetail.email || '' }}</div>
+        </div>
+        <nav class="sidebar-menu">
+          <router-link to="/client/profile" class="smenu-item active">
+            <i class="fa fa-user"></i> Thông tin cá nhân
+          </router-link>
+          <router-link to="/client/addresses" class="smenu-item">
+            <i class="fa fa-map-marker-alt"></i> Địa chỉ
+          </router-link>
+          <router-link to="/client/my-order" class="smenu-item">
+            <i class="fa fa-box"></i> Đơn hàng
+          </router-link>
+          <router-link to="/client/favorites-page" class="smenu-item">
+            <i class="fa fa-heart"></i> Yêu thích
+          </router-link>
+          <router-link to="/client/phieu-giam-gia" class="smenu-item">
+            <i class="fa fa-tag"></i> Voucher
+          </router-link>
+          <router-link to="/client/doiDiem" class="smenu-item">
+            <i class="fa fa-star"></i> Điểm thưởng
+          </router-link>
+        </nav>
+      </aside>
 
-    <div class="profile-card">
-      <div v-if="!isEditing">
-        <div class="profile-item">
-          <label>Tài khoản:</label>
-          <p>{{ userDetail.taiKhoan || "Chưa cập nhật" }}</p>
-        </div>
-
-        <div class="profile-item">
-          <label>Họ và Tên:</label>
-          <p>{{ userDetail.tenKhachHang || "Chưa cập nhật" }}</p>
-        </div>
-        <div class="profile-item">
-          <label>Email:</label>
-          <p>{{ userDetail.email || "Chưa cập nhật" }}</p>
-        </div>
-        <div class="profile-item">
-          <label>Số Điện Thoại:</label>
-          <p>{{ userDetail.sdt || "Chưa cập nhật" }}</p>
-        </div>
-        <div class="profile-item">
-          <label>Ngày Sinh:</label>
-          <p>{{ userDetail.ngaySinh || "Chưa cập nhật" }}</p>
-        </div>
-        <div class="profile-item">
-          <label>Giới Tính:</label>
-          <p>{{ userDetail.gioiTinh === true ? "Nam" : "Nữ" }}</p>
-        </div>
-      </div>
-
-      <div v-if="isEditing" class="edit-form">
-        <div class="form-group">
-          <div v-if="errors.tenKhachHang" class="text-danger mb-1">{{ errors.tenKhachHang }}</div>
-          <label>Họ và Tên:</label>
-          <input v-model="form.tenKhachHang" placeholder="Nhập họ và tên" class="form-input" />
-        </div>
-
-        <div class="form-group">
-          <div v-if="errors.email" class="text-danger mb-1">{{ errors.email }}</div>
-          <label>Email:</label>
-          <input v-model="form.email" type="email" placeholder="Nhập email" class="form-input" />
+      <!-- ── Main Content ── -->
+      <main class="profile-main">
+        <div v-if="isLoading" class="loading-state">
+          <div class="loading-spinner"></div>
+          <span>Đang tải...</span>
         </div>
 
-        <div class="form-group">
-          <div v-if="errors.sdt" class="text-danger mb-1">{{ errors.sdt }}</div>
-          <label>Số Điện Thoại:</label>
-          <input v-model="form.sdt" placeholder="Nhập số điện thoại" class="form-input" />
+        <!-- View mode -->
+        <div v-if="!isEditing" class="info-card">
+          <div class="card-header">
+            <h1 class="card-title">Thông Tin Cá Nhân</h1>
+            <button class="btn-edit" @click="toggleEditMode">
+              <i class="fa fa-pen"></i> Chỉnh sửa
+            </button>
+          </div>
+
+          <div class="info-grid">
+            <div class="info-field">
+              <span class="field-label"><i class="fa fa-user-circle"></i> Tài khoản</span>
+              <span class="field-value">{{ userDetail.taiKhoan || '—' }}</span>
+            </div>
+            <div class="info-field">
+              <span class="field-label"><i class="fa fa-id-card"></i> Họ và tên</span>
+              <span class="field-value accent">{{ userDetail.tenKhachHang || 'Chưa cập nhật' }}</span>
+            </div>
+            <div class="info-field">
+              <span class="field-label"><i class="fa fa-envelope"></i> Email</span>
+              <span class="field-value">{{ userDetail.email || 'Chưa cập nhật' }}</span>
+            </div>
+            <div class="info-field">
+              <span class="field-label"><i class="fa fa-phone"></i> Số điện thoại</span>
+              <span class="field-value" :class="{ muted: !userDetail.sdt }">
+                {{ userDetail.sdt || 'Chưa cập nhật' }}
+              </span>
+            </div>
+            <div class="info-field">
+              <span class="field-label"><i class="fa fa-birthday-cake"></i> Ngày sinh</span>
+              <span class="field-value" :class="{ muted: !userDetail.ngaySinh }">
+                {{ userDetail.ngaySinh || 'Chưa cập nhật' }}
+              </span>
+            </div>
+            <div class="info-field">
+              <span class="field-label"><i class="fa fa-venus-mars"></i> Giới tính</span>
+              <span class="field-value">{{ userDetail.gioiTinh === true ? 'Nam' : 'Nữ' }}</span>
+            </div>
+          </div>
         </div>
 
-        <div class="form-group">
-          <label>Mật khẩu:</label>
-          <el-button type="primary" plain size="small" @click="openPwdDialog">Cập nhật mật khẩu</el-button>
+        <!-- Edit mode -->
+        <div v-if="isEditing" class="info-card">
+          <div class="card-header">
+            <h1 class="card-title">Chỉnh Sửa Thông Tin</h1>
+            <button class="btn-cancel" @click="toggleEditMode">
+              <i class="fa fa-times"></i> Hủy
+            </button>
+          </div>
+
+          <div class="edit-form">
+            <div class="form-row">
+              <div class="form-group">
+                <label class="flabel">Họ và tên</label>
+                <div class="error-msg" v-if="errors.tenKhachHang">{{ errors.tenKhachHang }}</div>
+                <input v-model="form.tenKhachHang" placeholder="Nhập họ và tên" class="finput" />
+              </div>
+              <div class="form-group">
+                <label class="flabel">Email</label>
+                <div class="error-msg" v-if="errors.email">{{ errors.email }}</div>
+                <input v-model="form.email" type="email" placeholder="Nhập email" class="finput" />
+              </div>
+            </div>
+            <div class="form-row">
+              <div class="form-group">
+                <label class="flabel">Số điện thoại</label>
+                <div class="error-msg" v-if="errors.sdt">{{ errors.sdt }}</div>
+                <input v-model="form.sdt" placeholder="Nhập số điện thoại" class="finput" />
+              </div>
+              <div class="form-group">
+                <label class="flabel">Ngày sinh</label>
+                <div class="error-msg" v-if="errors.ngaySinh">{{ errors.ngaySinh }}</div>
+                <input v-model="form.ngaySinh" type="date" class="finput" />
+              </div>
+            </div>
+            <div class="form-row">
+              <div class="form-group">
+                <label class="flabel">Giới tính</label>
+                <select v-model="form.gioiTinh" class="finput">
+                  <option value="" disabled>Chọn giới tính</option>
+                  <option value="true">Nam</option>
+                  <option value="false">Nữ</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label class="flabel">Mật khẩu</label>
+                <el-button type="primary" plain @click="openPwdDialog" class="pwd-btn">
+                  <i class="fa fa-lock"></i> Cập nhật mật khẩu
+                </el-button>
+              </div>
+            </div>
+
+            <div class="form-actions">
+              <button class="btn-save" @click="saveProfile" :disabled="isLoading">
+                <i class="fa fa-check"></i> Lưu thay đổi
+              </button>
+              <button class="btn-cancel-sm" @click="toggleEditMode">Hủy</button>
+            </div>
+          </div>
         </div>
-
-        <div class="form-group">
-          <div v-if="errors.ngaySinh" class="text-danger mb-1">{{ errors.ngaySinh }}</div>
-          <label>Ngày Sinh:</label>
-          <input v-model="form.ngaySinh" type="date" class="form-input" />
-        </div>
-
-        <div class="form-group">
-          <div v-if="errors.gioiTinh" class="text-danger mb-1">{{ errors.gioiTinh }}</div>
-          <label>Giới Tính:</label>
-          <select v-model="form.gioiTinh" class="form-input">
-            <option value="" disabled>Chọn giới tính</option>
-            <option value="true">Nam</option>
-            <option value="false">Nữ</option>
-          </select>
-        </div>
-      </div>
-
-      <div class="button-group">
-        <button class="edit-button" @click="toggleEditMode" :disabled="isLoading">
-          {{ isEditing ? "Hủy" : "Chỉnh Sửa" }}
-        </button>
-
-        <button v-if="isEditing" class="save-button" @click="saveProfile" :disabled="isLoading">
-          Lưu Thay Đổi
-        </button>
-      </div>
+      </main>
     </div>
 
     <!-- Modal đổi mật khẩu -->
-    <el-dialog v-model="showPwdDialog" title="Cập nhật mật khẩu" width="400px">
-      <div class="form-group">
-        <label>Mật khẩu cũ:</label>
-        <el-input v-model="passwordForm.oldPwd" type="password" />
-      </div>
-      <div class="form-group">
-        <label>Mật khẩu mới:</label>
-        <el-input v-model="passwordForm.newPwd" type="password" />
+    <el-dialog v-model="showPwdDialog" title="Cập nhật mật khẩu" width="420px" border-radius="12px">
+      <div class="pwd-form">
+        <div class="form-group">
+          <label class="flabel">Mật khẩu cũ</label>
+          <el-input v-model="passwordForm.oldPwd" type="password" show-password placeholder="Nhập mật khẩu cũ" />
+        </div>
+        <div class="form-group" style="margin-top: 16px">
+          <label class="flabel">Mật khẩu mới</label>
+          <el-input v-model="passwordForm.newPwd" type="password" show-password placeholder="Nhập mật khẩu mới" />
+        </div>
       </div>
       <template #footer>
         <el-button @click="showPwdDialog = false">Hủy</el-button>
@@ -117,19 +177,8 @@ const isLoading = ref(false);
 const errors = ref({});
 const showPwdDialog = ref(false);
 
-const form = ref({
-  tenKhachHang: "",
-  email: "",
-  sdt: "",
-  matKhau: "",
-  ngaySinh: "",
-  gioiTinh: "",
-});
-
-const passwordForm = ref({
-  oldPwd: "",
-  newPwd: "",
-});
+const form = ref({ tenKhachHang: "", email: "", sdt: "", matKhau: "", ngaySinh: "", gioiTinh: "" });
+const passwordForm = ref({ oldPwd: "", newPwd: "" });
 
 const loadCurrentUserProfile = async () => {
   try {
@@ -142,303 +191,232 @@ const loadCurrentUserProfile = async () => {
     userDetail.value = { ...response };
     form.value = { ...userDetail.value };
   } catch (err) {
-    errors.value = err.message || "Lỗi khi tải thông tin người dùng";
-    console.error("Error loading user profile:", err);
+    errors.value = err.message || "Lỗi khi tải thông tin";
+    console.error(err);
   } finally {
     isLoading.value = false;
   }
 };
 
-onMounted(() => {
-  if (user.value?.id) loadCurrentUserProfile();
-});
-
-watch(
-  () => isEditing.value,
-  (newValue) => {
-    if (newValue) form.value = { ...userDetail.value };
-  }
-);
+onMounted(() => { if (user.value?.id) loadCurrentUserProfile(); });
+watch(() => isEditing.value, (v) => { if (v) form.value = { ...userDetail.value }; });
 
 const toggleEditMode = () => {
   isEditing.value = !isEditing.value;
-  Object.keys(errors.value).forEach((key) => delete errors.value[key]);
+  Object.keys(errors.value).forEach((k) => delete errors.value[k]);
   if (!isEditing.value) form.value = { ...userDetail.value };
 };
 
 const saveProfile = async () => {
-  Object.keys(errors.value).forEach((key) => delete errors.value[key]);
-
+  Object.keys(errors.value).forEach((k) => delete errors.value[k]);
   try {
-    // Confirm trước khi update
-    await ElMessageBox.confirm(
-      "Bạn có chắc chắn muốn cập nhật thông tin cá nhân?",
-      "Xác nhận",
-      {
-        confirmButtonText: "Đồng ý",
-        cancelButtonText: "Hủy",
-        type: "warning",
-      }
-    ).catch(() => {
-      // Nếu bấm Hủy thì dừng hàm luôn, không chạy tiếp
-      throw "cancel";
-    });
-
+    await ElMessageBox.confirm("Bạn có chắc muốn cập nhật thông tin?", "Xác nhận", {
+      confirmButtonText: "Đồng ý", cancelButtonText: "Hủy", type: "warning",
+    }).catch(() => { throw "cancel"; });
     isLoading.value = true;
-
     const idUser = user.value?.id;
     if (!form.value.matKhau) delete form.value.matKhau;
     delete form.value.hangKhachHang;
-
     await updateInfor(idUser, form.value);
     await loadCurrentUserProfile();
-    ElMessage.success("Update thành công");
+    ElMessage.success("Cập nhật thành công!");
     isEditing.value = false;
   } catch (err) {
-    if (err === "cancel") {
-      // Người dùng bấm Hủy confirm → thoát im lặng
-      return;
-    }
-
-    if (Array.isArray(err)) {
-      err.forEach(({ field, message }) => {
-        errors.value[field] = message;
-      });
-    } else {
-      ElMessage.error("Update thông tin thất bại");
-    }
-  } finally {
-    isLoading.value = false;
-  }
+    if (err === "cancel") return;
+    if (Array.isArray(err)) err.forEach(({ field, message }) => { errors.value[field] = message; });
+    else ElMessage.error("Cập nhật thất bại");
+  } finally { isLoading.value = false; }
 };
 
-const openPwdDialog = () => {
-  passwordForm.value.oldPwd = "";
-  passwordForm.value.newPwd = "";
-  showPwdDialog.value = true;
-};
-
+const openPwdDialog = () => { passwordForm.value = { oldPwd: "", newPwd: "" }; showPwdDialog.value = true; };
 const confirmPasswordChange = async () => {
   if (!passwordForm.value.oldPwd || !passwordForm.value.newPwd) {
-    ElMessage.warning("Vui lòng nhập đủ mật khẩu cũ và mới!");
-    return;
+    ElMessage.warning("Vui lòng nhập đủ mật khẩu cũ và mới!"); return;
   }
-
   try {
-    // Confirm trước khi đổi mật khẩu
-    await ElMessageBox.confirm(
-      "Bạn có chắc chắn muốn đổi mật khẩu?",
-      "Xác nhận",
-      {
-        confirmButtonText: "Đồng ý",
-        cancelButtonText: "Hủy",
-        type: "warning",
-      }
-    ).catch(() => {
-      throw "cancel";
-    });
-
+    await ElMessageBox.confirm("Xác nhận đổi mật khẩu?", "Xác nhận", {
+      confirmButtonText: "Đồng ý", cancelButtonText: "Hủy", type: "warning",
+    }).catch(() => { throw "cancel"; });
     isLoading.value = true;
     const idUser = user.value?.id;
-
-    const payload = {
-      ...form.value,
-      matKhau: passwordForm.value.newPwd,
-      matKhauCu: passwordForm.value.oldPwd,
-    };
-    console.log("payload: ", payload);
+    const payload = { ...form.value, matKhau: passwordForm.value.newPwd, matKhauCu: passwordForm.value.oldPwd };
     delete payload.hangKhachHang;
-
     await updateInfor(idUser, payload);
     await loadCurrentUserProfile();
-
-    ElMessage.success("Đổi mật khẩu thành công");
+    ElMessage.success("Đổi mật khẩu thành công!");
     showPwdDialog.value = false;
-    passwordForm.value.oldPwd = "";
-    passwordForm.value.newPwd = "";
   } catch (err) {
-    if (err === "cancel") {
-      // Bấm Hủy confirm → không làm gì
-      return;
-    }
+    if (err === "cancel") return;
     ElMessage.error("Mật khẩu cũ không đúng");
-  } finally {
-    isLoading.value = false;
-  }
+  } finally { isLoading.value = false; }
 };
 </script>
 
 <style scoped>
-.profile-container {
-  max-width: 700px;
-  margin: 40px auto;
-  padding: 20px;
-  font-family: 'Inter', system-ui, -apple-system, sans-serif;
-  background: linear-gradient(135deg, #e0f7fa, #e8eaf6); /* Gradient background nhẹ nhàng */
-  border-radius: 12px; /* Bo góc cho container */
-  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.05); /* Bóng nhẹ cho container */
-  min-height: calc(100vh - 80px); /* Đảm bảo chiều cao tối thiểu */
+.profile-page {
+  background: #f2f2f2;
+  min-height: calc(100vh - 98px);
+  padding: 32px 20px 60px;
+  font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif;
 }
 
-.profile-title {
+.profile-layout {
+  max-width: 1100px;
+  margin: 0 auto;
+  display: grid;
+  grid-template-columns: 260px 1fr;
+  gap: 24px;
+  align-items: start;
+}
+
+/* ── SIDEBAR ── */
+.profile-sidebar {
+  background: #fff;
+  border-radius: 14px;
+  box-shadow: 0 2px 12px rgba(0,0,0,0.07);
+  overflow: hidden;
+  position: sticky;
+  top: 120px;
+}
+
+.sidebar-avatar {
+  background: linear-gradient(135deg, #1d1d1f 0%, #3a3a3c 100%);
+  padding: 28px 20px;
   text-align: center;
-  color: #1a1a1a;
-  font-size: 2rem;
-  font-weight: 600;
-  margin-bottom: 30px;
-  letter-spacing: -0.02em;
+  color: #fff;
 }
 
-.profile-card {
-  background: #ffffff;
-  border-radius: 12px;
-  padding: 30px;
-  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.08);
-  transition: transform 0.3s ease, box-shadow 0.3s ease;
+.avatar-circle {
+  width: 70px; height: 70px;
+  background: #e30019;
+  border-radius: 50%;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 28px; font-weight: 800; color: #fff;
+  margin: 0 auto 12px;
+  box-shadow: 0 4px 14px rgba(227, 0, 25, 0.4);
 }
 
-.profile-card:hover {
-  transform: translateY(-5px);
-  box-shadow: 0 6px 25px rgba(0, 0, 0, 0.12);
+.sidebar-name { font-size: 16px; font-weight: 700; margin-bottom: 4px; }
+.sidebar-email { font-size: 12px; color: rgba(255,255,255,0.6); word-break: break-all; }
+
+.sidebar-menu { padding: 10px 0; }
+.smenu-item {
+  display: flex; align-items: center; gap: 10px;
+  padding: 12px 20px; font-size: 14px; font-weight: 500;
+  color: #444; text-decoration: none; transition: all 0.15s;
+  border-left: 3px solid transparent;
+}
+.smenu-item i { width: 16px; color: #aaa; }
+.smenu-item:hover { background: #f9f9f9; color: #e30019; }
+.smenu-item:hover i { color: #e30019; }
+.smenu-item.active { background: #fff0f0; color: #e30019; border-left-color: #e30019; font-weight: 700; }
+.smenu-item.active i { color: #e30019; }
+
+/* ── MAIN ── */
+.profile-main { display: flex; flex-direction: column; gap: 20px; }
+
+.info-card {
+  background: #fff;
+  border-radius: 14px;
+  box-shadow: 0 2px 12px rgba(0,0,0,0.07);
+  overflow: hidden;
 }
 
-.profile-item {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: 20px;
-  padding-bottom: 10px;
+.card-header {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 22px 28px;
   border-bottom: 1px solid #f0f0f0;
+  background: linear-gradient(135deg, #fafafa 0%, #fff 100%);
 }
 
-.profile-item label {
-  font-weight: 600;
-  color: #2c3e50;
-  font-size: 1rem;
+.card-title { font-size: 20px; font-weight: 800; color: #1d1d1f; margin: 0; }
+
+.btn-edit {
+  background: #e30019; color: #fff; border: none; border-radius: 8px;
+  padding: 8px 18px; font-size: 13px; font-weight: 600; cursor: pointer;
+  display: flex; align-items: center; gap: 6px; transition: all 0.2s;
+}
+.btn-edit:hover { background: #c40015; transform: translateY(-1px); }
+
+.btn-cancel {
+  background: transparent; color: #888; border: 1px solid #e0e0e0; border-radius: 8px;
+  padding: 8px 16px; font-size: 13px; font-weight: 600; cursor: pointer;
+  display: flex; align-items: center; gap: 6px; transition: all 0.2s;
+}
+.btn-cancel:hover { background: #f5f5f5; color: #333; }
+
+/* Info fields */
+.info-grid {
+  padding: 24px 28px;
+  display: grid; grid-template-columns: 1fr 1fr; gap: 0;
 }
 
-.profile-item p {
-  margin: 0;
-  color: #34495e;
-  font-size: 1rem;
+.info-field {
+  display: flex; flex-direction: column; gap: 4px;
+  padding: 16px 0; border-bottom: 1px solid #f5f5f5;
+}
+.info-field:nth-child(even) { padding-left: 24px; border-left: 1px solid #f5f5f5; }
+
+.field-label { font-size: 12px; font-weight: 600; color: #aaa; text-transform: uppercase; letter-spacing: 0.05em; display: flex; align-items: center; gap: 5px; }
+.field-label i { color: #ccc; }
+.field-value { font-size: 15px; font-weight: 600; color: #1d1d1f; margin-top: 2px; }
+.field-value.accent { color: #e30019; }
+.field-value.muted { color: #bbb; font-weight: 400; font-style: italic; }
+
+/* Edit form */
+.edit-form { padding: 28px; display: flex; flex-direction: column; gap: 20px; }
+
+.form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+
+.form-group { display: flex; flex-direction: column; gap: 6px; }
+.flabel { font-size: 13px; font-weight: 700; color: #444; }
+.finput {
+  padding: 11px 14px; border: 1.5px solid #e5e5e5; border-radius: 9px;
+  font-size: 14px; color: #1d1d1f; outline: none; transition: border-color 0.2s;
+  font-family: inherit; width: 100%; box-sizing: border-box;
+}
+.finput:focus { border-color: #e30019; box-shadow: 0 0 0 3px rgba(227,0,25,0.08); }
+.error-msg { font-size: 12px; color: #e30019; font-weight: 500; }
+.pwd-btn { width: 100%; }
+
+.form-actions {
+  display: flex; align-items: center; gap: 12px; margin-top: 8px;
+  padding-top: 20px; border-top: 1px solid #f0f0f0;
 }
 
-.edit-form {
-  margin-top: 25px;
-  display: flex;
-  flex-direction: column;
-  gap: 15px;
+.btn-save {
+  background: #e30019; color: #fff; border: none; border-radius: 9px;
+  padding: 12px 28px; font-size: 14px; font-weight: 700; cursor: pointer;
+  display: flex; align-items: center; gap: 7px; transition: all 0.2s;
 }
+.btn-save:hover { background: #c40015; transform: translateY(-1px); }
+.btn-save:disabled { background: #ccc; cursor: not-allowed; transform: none; }
 
-.form-group {
-  display: flex;
-  flex-direction: column;
+.btn-cancel-sm {
+  background: none; border: 1.5px solid #e0e0e0; color: #666; border-radius: 9px;
+  padding: 12px 20px; font-size: 14px; font-weight: 600; cursor: pointer; transition: all 0.2s;
 }
+.btn-cancel-sm:hover { background: #f5f5f5; color: #333; }
 
-.form-group label {
-  font-weight: 600;
-  color: #2c3e50;
-  margin-bottom: 8px;
-  font-size: 0.95rem;
+.pwd-form { padding: 8px 0; }
+
+/* Loading */
+.loading-state {
+  display: flex; align-items: center; gap: 10px; justify-content: center;
+  padding: 40px; background: #fff; border-radius: 14px; color: #888;
 }
-
-.form-input {
-  padding: 12px;
-  border: 1px solid #e0e0e0;
-  border-radius: 8px;
-  font-size: 1rem;
-  transition: border-color 0.3s ease, box-shadow 0.3s ease;
+.loading-spinner {
+  width: 20px; height: 20px; border: 2px solid #f0f0f0; border-top-color: #e30019;
+  border-radius: 50%; animation: spin 0.7s linear infinite;
 }
+@keyframes spin { to { transform: rotate(360deg); } }
 
-.form-input:focus {
-  outline: none;
-  border-color: #007bff;
-  box-shadow: 0 0 0 3px rgba(0, 123, 255, 0.1);
-}
-
-.text-danger {
-  color: #e74c3c;
-  font-size: 0.85rem;
-  margin-bottom: 8px;
-}
-
-.button-group {
-  display: flex;
-  gap: 15px;
-  margin-top: 30px;
-  justify-content: center;
-}
-
-.edit-button,
-.save-button {
-  background: linear-gradient(135deg, #007bff, #0056b3);
-  color: white;
-  border: none;
-  padding: 12px 24px;
-  border-radius: 8px;
-  cursor: pointer;
-  font-size: 1rem;
-  font-weight: 500;
-  transition: background 0.3s ease, transform 0.2s ease;
-}
-
-.edit-button:hover,
-.save-button:hover {
-  background: linear-gradient(135deg, #0056b3, #003d80);
-  transform: translateY(-2px);
-}
-
-.edit-button:disabled,
-.save-button:disabled {
-  background: #b0b0b0;
-  cursor: not-allowed;
-  transform: none;
-}
-
-.loading {
-  text-align: center;
-  color: #007bff;
-  font-size: 1.1rem;
-  font-weight: 500;
-  margin: 30px 0;
-  animation: pulse 1.5s infinite;
-}
-
-/* Hiệu ứng pulse cho loading */
-@keyframes pulse {
-  0% {
-    opacity: 1;
-  }
-  50% {
-    opacity: 0.5;
-  }
-  100% {
-    opacity: 1;
-  }
-}
-
-/* Responsive design */
-@media (max-width: 600px) {
-  .profile-container {
-    padding: 15px;
-    margin: 20px auto;
-  }
-
-  .profile-card {
-    padding: 20px;
-  }
-
-  .profile-title {
-    font-size: 1.5rem;
-  }
-
-  .button-group {
-    flex-direction: column;
-  }
-
-  .edit-button,
-  .save-button {
-    width: 100%;
-  }
+/* Responsive */
+@media (max-width: 900px) {
+  .profile-layout { grid-template-columns: 1fr; }
+  .profile-sidebar { position: static; }
+  .form-row { grid-template-columns: 1fr; }
+  .info-grid { grid-template-columns: 1fr; }
+  .info-field:nth-child(even) { padding-left: 0; border-left: none; }
 }
 </style>

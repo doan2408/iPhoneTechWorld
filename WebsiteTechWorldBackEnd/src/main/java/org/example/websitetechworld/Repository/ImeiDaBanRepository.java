@@ -17,6 +17,9 @@ public interface ImeiDaBanRepository extends JpaRepository<ImeiDaBan, Integer> {
 
     List<ImeiDaBan> findByIdHoaDonChiTiet_Id(Integer idHoaDonChiTiet_Id);
 
+    @Query("SELECT i FROM ImeiDaBan i WHERE i.idHoaDonChiTiet.id IN :hdctIds")
+    List<ImeiDaBan> findByIdHoaDonChiTiet_IdIn(@Param("hdctIds") java.util.Collection<Integer> hdctIds);
+
     List<ImeiDaBan> findByIdHoaDonChiTiet_IdAndSoImeiIn(Integer hdctId, List<String> soImeis);
 
     @Query(value = """
@@ -115,4 +118,18 @@ public interface ImeiDaBanRepository extends JpaRepository<ImeiDaBan, Integer> {
           AND imdb.soImei = :soImei
     """)
     ImeiDaBan findBySoImeiWithValidWarranty(String soImei);
+    /**
+     * Batch check: tìm tất cả IMEI đã có trong ImeiDaBan với trạng thái nhất định.
+     * Thay thế N lần existsBySoImeiAndTrangThai() trong createChiTietHoaDon().
+     */
+    @Query("SELECT i.soImei FROM ImeiDaBan i WHERE i.soImei IN :soImeis AND i.trangThai = :trangThai")
+    List<String> findSoImeiInAndTrangThai(
+            @Param("soImeis") List<String> soImeis,
+            @Param("trangThai") TrangThaiImei trangThai
+    );
+    /**
+     * Batch fetch: lấy tất cả ImeiDaBan cho nhiều ChiTietHoaDon IDs cùng lúc.
+     * Thay thế N lần findByIdHoaDonChiTiet_Id() trong updateImeiStautusFromHoaDon() và updateImeiHoanTien().
+     */
+    List<ImeiDaBan> findByIdHoaDonChiTiet_IdIn(List<Integer> hdctIds);
 }

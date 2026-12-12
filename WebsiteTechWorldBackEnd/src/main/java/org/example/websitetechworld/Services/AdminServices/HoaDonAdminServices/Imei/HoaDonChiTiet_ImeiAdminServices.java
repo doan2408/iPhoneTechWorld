@@ -20,6 +20,7 @@ import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.stream.Collectors;
 
 @Service
@@ -42,11 +43,11 @@ public class HoaDonChiTiet_ImeiAdminServices {
 
         imeiDaBanRepository.deleteAll(imeiCanGiam);
 
-        for (ImeiDaBan imeiCanG : imeiCanGiam) {
-            Imei imei = imeiReposiory.findBySoImei(imeiCanG.getSoImei());
-            imei.setTrangThaiImei(TrangThaiImei.AVAILABLE);
-            imeiReposiory.save(imei);
-        }
+        // ✅ Batch: thay N lần findBySoImei() + save() bằng 1 query IN + saveAll()
+        List<String> soImeis = imeiCanGiam.stream().map(ImeiDaBan::getSoImei).collect(Collectors.toList());
+        List<Imei> imeis = imeiReposiory.findBySoImeiIn(soImeis);
+        imeis.forEach(imei -> imei.setTrangThaiImei(TrangThaiImei.AVAILABLE));
+        imeiReposiory.saveAll(imeis);
     }
     public void ganImeiChoHoaDon(List<ChiTietHoaDon> chiTietHoaDons) {
         List<ImeiDaBan> imeiDaBansToSave = new ArrayList<>();
@@ -120,14 +121,11 @@ public class HoaDonChiTiet_ImeiAdminServices {
             System.out.println("Không tìm thấy ImeiDaBan để xóa cho HDCT ID: " + chiTietHoaDon.getId() + " và IMEI: " + imeisCanGiam);
         }
 
-        for (String soImei : imeisCanGiam) {
-            Imei imei = imeiReposiory.findBySoImei(soImei);
-            if (imei != null) {
-                imei.setTrangThaiImei(TrangThaiImei.AVAILABLE);
-                imeiReposiory.save(imei);
-            } else {
-                System.out.println("Cảnh báo: Không tìm thấy IMEI với số: " + soImei + " để cập nhật trạng thái.");
-            }
+        // ✅ Batch: thay N lần findBySoImei() + save() bằng 1 query IN + saveAll()
+        List<Imei> imeis = imeiReposiory.findBySoImeiIn(imeisCanGiam);
+        imeis.forEach(imei -> imei.setTrangThaiImei(TrangThaiImei.AVAILABLE));
+        if (!imeis.isEmpty()) {
+            imeiReposiory.saveAll(imeis);
         }
     }
 
@@ -138,54 +136,68 @@ public class HoaDonChiTiet_ImeiAdminServices {
     }
 
     public void updateImeiStautusFromHoaDon(List<ChiTietHoaDon> chiTietHoaDons, TrangThaiImei trangThaiImei){
-        List<Imei> imeiList = new ArrayList<>();
-        List<ImeiDaBan> imeiDaBansToUpdate = new ArrayList<>();
+        // ✅ Batch: 1 query lấy tất cả ImeiDaBan theo nhiều chiTietHoaDon IDs
+        List<Integer> hdctIds = chiTietHoaDons.stream()
+                .map(ChiTietHoaDon::getId).collect(Collectors.toList());
+        List<ImeiDaBan> allImeiDaBans = imeiDaBanRepository.findByIdHoaDonChiTiet_IdIn(hdctIds);
+
+        // Group by hdct để validate số lượng
+        Map<Integer, List<ImeiDaBan>> imeiByHdct = allImeiDaBans.stream()
+                .collect(Collectors.groupingBy(ib -> ib.getIdHoaDonChiTiet().getId()));
 
         for (ChiTietHoaDon chiTietHoaDon : chiTietHoaDons) {
-            List<ImeiDaBan> imeiDaBans = imeiDaBanRepository.findByIdHoaDonChiTiet_Id(chiTietHoaDon.getId());
+            List<ImeiDaBan> imeiDaBans = imeiByHdct.getOrDefault(chiTietHoaDon.getId(), List.of());
             if (imeiDaBans.size() < chiTietHoaDon.getSoLuong()) {
                 throw new IllegalArgumentException("Không đủ IMEI cho chi tiết hóa đơn: " + chiTietHoaDon.getId());
             }
-            for (ImeiDaBan imeiDaBan: imeiDaBans) {
-                if (imeiDaBan.getTrangThai() != TrangThaiImei.RESERVED ) {
+            for (ImeiDaBan imeiDaBan : imeiDaBans) {
+                if (imeiDaBan.getTrangThai() != TrangThaiImei.RESERVED) {
                     throw new IllegalArgumentException("IMEI không ở trạng thái đặt trước: " + imeiDaBan.getSoImei());
                 }
-                Imei imei = imeiReposiory.findBySoImei(imeiDaBan.getSoImei());
-                if (imei == null){
-                    throw new IllegalArgumentException("Imei khong ton tai" +imeiDaBan.getSoImei());
-                }
-                imeiList.add(imei);
                 imeiDaBan.setTrangThai(trangThaiImei);
-                imeiDaBansToUpdate.add(imeiDaBan);
             }
         }
-        imeiDaBanRepository.saveAll(imeiDaBansToUpdate);
+
+        // ✅ Batch: 1 query lấy tất cả Imei theo soImei IN
+        List<String> soImeis = allImeiDaBans.stream()
+                .map(ImeiDaBan::getSoImei).collect(Collectors.toList());
+        List<Imei> imeiList = imeiReposiory.findBySoImeiIn(soImeis);
+        if (imeiList.size() != soImeis.size()) {
+            throw new IllegalArgumentException("Một số IMEI không tồn tại trong hệ thống");
+        }
+
+        imeiDaBanRepository.saveAll(allImeiDaBans);
         changeStatusImei(imeiList, trangThaiImei);
     }
 
-    public void updateImeiHoanTien(List<ChiTietHoaDon> chiTietHoaDons, TrangThaiImei trangThaiImei,TrangThaiImei trangThaiHoanTien){
-        List<Imei> imeiList = new ArrayList<>();
-        List<ImeiDaBan> imeiDaBansToUpdate = new ArrayList<>();
+    public void updateImeiHoanTien(List<ChiTietHoaDon> chiTietHoaDons, TrangThaiImei trangThaiImei, TrangThaiImei trangThaiHoanTien){
+        // ✅ Batch: 1 query lấy tất cả ImeiDaBan theo nhiều chiTietHoaDon IDs
+        List<Integer> hdctIds = chiTietHoaDons.stream()
+                .map(ChiTietHoaDon::getId).collect(Collectors.toList());
+        List<ImeiDaBan> allImeiDaBans = imeiDaBanRepository.findByIdHoaDonChiTiet_IdIn(hdctIds);
+
+        Map<Integer, List<ImeiDaBan>> imeiByHdct = allImeiDaBans.stream()
+                .collect(Collectors.groupingBy(ib -> ib.getIdHoaDonChiTiet().getId()));
 
         for (ChiTietHoaDon chiTietHoaDon : chiTietHoaDons) {
-            List<ImeiDaBan> imeiDaBans = imeiDaBanRepository.findByIdHoaDonChiTiet_Id(chiTietHoaDon.getId());
+            List<ImeiDaBan> imeiDaBans = imeiByHdct.getOrDefault(chiTietHoaDon.getId(), List.of());
             if (imeiDaBans.size() < chiTietHoaDon.getSoLuong()) {
                 throw new IllegalArgumentException("Không đủ IMEI cho chi tiết hóa đơn: " + chiTietHoaDon.getId());
             }
-            for (ImeiDaBan imeiDaBan: imeiDaBans) {
-                if (imeiDaBan.getTrangThai() != TrangThaiImei.RESERVED ) {
+            for (ImeiDaBan imeiDaBan : imeiDaBans) {
+                if (imeiDaBan.getTrangThai() != TrangThaiImei.RESERVED) {
                     throw new IllegalArgumentException("IMEI không ở trạng thái đặt trước: " + imeiDaBan.getSoImei());
                 }
-                Imei imei = imeiReposiory.findBySoImei(imeiDaBan.getSoImei());
-                if (imei == null){
-                    throw new IllegalArgumentException("Imei khong ton tai" +imeiDaBan.getSoImei());
-                }
-                imeiList.add(imei);
                 imeiDaBan.setTrangThai(trangThaiHoanTien);
-                imeiDaBansToUpdate.add(imeiDaBan);
             }
         }
-        imeiDaBanRepository.saveAll(imeiDaBansToUpdate);
+
+        // ✅ Batch: 1 query lấy tất cả Imei theo soImei IN
+        List<String> soImeis = allImeiDaBans.stream()
+                .map(ImeiDaBan::getSoImei).collect(Collectors.toList());
+        List<Imei> imeiList = imeiReposiory.findBySoImeiIn(soImeis);
+
+        imeiDaBanRepository.saveAll(allImeiDaBans);
         changeStatusImei(imeiList, trangThaiImei);
     }
 

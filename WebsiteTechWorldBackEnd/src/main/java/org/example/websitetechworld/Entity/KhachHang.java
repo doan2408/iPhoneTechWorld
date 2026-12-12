@@ -89,6 +89,15 @@ public class KhachHang implements JointAccount {
     @JoinColumn(name = "id_hang_thanh_vien")
     private HangThanhVien hangThanhVien;
 
+    // Social Login fields (nullable - chỉ set khi đăng nhập bằng Google/Facebook)
+    @Size(max = 30)
+    @Column(name = "social_provider", length = 30)
+    private String socialProvider; // "google" hoặc "facebook"
+
+    @Size(max = 100)
+    @Column(name = "social_id", length = 100)
+    private String socialId; // Google sub / Facebook user ID
+
 
     @Override
     public String getRole() {

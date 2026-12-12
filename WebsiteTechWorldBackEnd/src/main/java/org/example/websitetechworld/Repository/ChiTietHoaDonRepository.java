@@ -14,6 +14,14 @@ public interface ChiTietHoaDonRepository extends JpaRepository<ChiTietHoaDon,Int
     List<ChiTietHoaDon> findByIdHoaDon_Id(Integer idHoaDon);
     ChiTietHoaDon findByIdHoaDon_IdAndIdSanPhamChiTiet_Id(Integer idHoaDon, Integer idSanPhamChiTiet);
 
+    @Query("SELECT cthd FROM ChiTietHoaDon cthd " +
+           "LEFT JOIN FETCH cthd.idSanPhamChiTiet spct " +
+           "LEFT JOIN FETCH spct.idMau " +
+           "LEFT JOIN FETCH spct.idRom " +
+           "LEFT JOIN FETCH spct.idSanPham " +
+           "WHERE cthd.idHoaDon.id IN :hoaDonIds")
+    List<ChiTietHoaDon> findByIdHoaDon_IdInWithDetails(@Param("hoaDonIds") java.util.Collection<Integer> hoaDonIds);
+
     boolean existsByIdHoaDon(HoaDon idHoaDon);
 
     @Query("SELECT hdct FROM ChiTietHoaDon hdct JOIN hdct.imeiDaBans i WHERE i.soImei = :soImei")

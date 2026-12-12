@@ -1,5 +1,5 @@
 <script setup>
-import { ref, onMounted, watch, reactive } from "vue";
+import { ref, onMounted, watch, reactive, computed } from "vue";
 import { getAllVoucherKhachHang } from "@/Service/ClientService/TichDiem/VoucherServies";
 import { getDiemKhaDung } from "@/Service/ClientService/TichDiem/DiemServices";
 import { doiDiem } from "@/Service/ClientService/TichDiem/TichDiemServices";
@@ -18,16 +18,19 @@ const page = ref(1);
 const pageSize = 10;
 
 const viDiem = ref({});
-const currentTab = ref("MEMBER");
-const hangList = ["MEMBER", "SILVER", "GOLD", "DIAMOND"];
+const currentTab = ref("ALL"); // ALL | UNUSED | USED
 const hangThanhVien = ref("");
 const errors = reactive([]);
-const rankOrder = {
-  MEMBER: 0,
-  SILVER: 1,
-  GOLD: 2,
-  DIAMOND: 3,
-};
+
+const filteredVouchers = computed(() => {
+  if (currentTab.value === "UNUSED") {
+    return vouchers.value.filter(v => !v.daDung && v.trangThaiPhieuGiamGia === 'ACTIVE');
+  }
+  if (currentTab.value === "USED") {
+    return vouchers.value.filter(v => v.daDung || v.trangThaiPhieuGiamGia === 'EXPIRED');
+  }
+  return vouchers.value;
+});
 
 let warningMessageInstance = null;
 
@@ -228,60 +231,61 @@ onMounted(() => {
       </div>
     </div>
 
-    <el-tabs v-model="currentTab" class="tabs">
-        <el-table :data="vouchers" style="width: 100%" :empty-text="`Chưa có voucher cho mục ${hang}`">
-          <el-table-column prop="maGiamGia" label="Mã voucher" />
-          <el-table-column prop="tenGiamGia" label="Tên voucher" />
+    <div class="tabs-container">
+      <el-tabs v-model="currentTab" class="tabs">
+        <el-tab-pane label="Tất cả" name="ALL" />
+        <el-tab-pane label="Khả dụng" name="UNUSED" />
+        <el-tab-pane label="Đã dùng / Hết hạn" name="USED" />
+      </el-tabs>
 
-          <el-table-column label="Giá trị giảm">
-            <template #default="scope">
-              {{ formatDiscount(scope.row.giaTriGiamGia, scope.row.loaiGiamGia) }}
-            </template>
-          </el-table-column>
+      <el-table :data="filteredVouchers" style="width: 100%" empty-text="Bạn chưa có voucher nào">
+        <el-table-column prop="maGiamGia" label="Mã voucher" width="130" />
+        <el-table-column prop="tenGiamGia" label="Tên voucher" min-width="160" />
 
-          <el-table-column label="Giá trị giảm tối đa">
-            <template #default="scope">
-              {{ formatCurrency(scope.row.giaTriGiamGiaToiDa) }}
-            </template>
-          </el-table-column>
+        <el-table-column label="Giá trị giảm" width="130">
+          <template #default="scope">
+            {{ formatDiscount(scope.row.giaTriGiamGia, scope.row.loaiGiamGia) }}
+          </template>
+        </el-table-column>
 
-          <el-table-column label="Áp dụng đơn hàng tối thiểu">
-            <template #default="scope">
-              {{ formatCurrency(scope.row.giaTriDonHangToiThieu) }}
-            </template>
-          </el-table-column>
+        <el-table-column label="Giảm tối đa" width="140">
+          <template #default="scope">
+            {{ formatCurrency(scope.row.giaTriGiamGiaToiDa) }}
+          </template>
+        </el-table-column>
 
-          <el-table-column label="Thời gian bắt đầu">
-            <template #default="scope">
-              {{ formatDateTime(scope.row.ngayBatDau) }}
-            </template>
-          </el-table-column>
+        <el-table-column label="Đơn tối thiểu" width="150">
+          <template #default="scope">
+            {{ formatCurrency(scope.row.giaTriDonHangToiThieu) }}
+          </template>
+        </el-table-column>
 
-          <el-table-column label="Thời gian kết thúc">
-            <template #default="scope">
-              {{ formatDateTime(scope.row.ngayKetThuc) }}
-            </template>
-          </el-table-column>
+        <el-table-column label="Bắt đầu" width="150">
+          <template #default="scope">
+            {{ formatDateTime(scope.row.ngayBatDau) }}
+          </template>
+        </el-table-column>
 
-          <el-table-column prop="daDung" label="Sử dụng">
-            <template #default="{ row }">
-              <span v-if="row.daDung" style="color: red; font-weight: 600;">Đã dùng</span>
-              <span v-else style="color: green; font-weight: 600;">Chưa dùng</span>
-            </template>
-          </el-table-column>
+        <el-table-column label="Hết hạn" width="150">
+          <template #default="scope">
+            {{ formatDateTime(scope.row.ngayKetThuc) }}
+          </template>
+        </el-table-column>
 
-          <el-table-column label="Trạng thái voucher">
-            <template #default="scope">
-              {{ trangThaiMap[scope.row.trangThaiPhieuGiamGia] || 'Không xác định' }}
-            </template>
-          </el-table-column>
-        </el-table>
+        <el-table-column prop="daDung" label="Trạng thái" width="120">
+          <template #default="{ row }">
+            <el-tag v-if="row.daDung" type="danger" size="small">Đã dùng</el-tag>
+            <el-tag v-else-if="row.trangThaiPhieuGiamGia === 'EXPIRED'" type="info" size="small">Hết hạn</el-tag>
+            <el-tag v-else type="success" size="small">Chưa dùng</el-tag>
+          </template>
+        </el-table-column>
+      </el-table>
 
-        <div class="pagination">
-          <el-pagination background layout="prev, pager, next" :total="total" :page-size="pageSize"
-            @current-change="onPageChange" />
-        </div>
-    </el-tabs>
+      <div class="pagination">
+        <el-pagination background layout="prev, pager, next" :total="filteredVouchers.length" :page-size="pageSize"
+          @current-change="onPageChange" />
+      </div>
+    </div>
   </div>
 </template>
 

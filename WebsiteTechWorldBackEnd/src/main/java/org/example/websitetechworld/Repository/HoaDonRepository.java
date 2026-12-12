@@ -43,7 +43,7 @@ public interface HoaDonRepository extends JpaRepository<HoaDon, Integer> {
 
     @Query("""
         SELECT
-            COUNT_BIG(hd)
+            COUNT(hd)
         FROM
             HoaDon hd
         WHERE
@@ -54,15 +54,15 @@ public interface HoaDonRepository extends JpaRepository<HoaDon, Integer> {
 
     @Query (value = """
                     SELECT
-                        SUM(thanh_tien) AS tong_doanh_thu
+                        SUM(thanh_tien) tong_doanh_thu
                     FROM
                         hoa_don
                     WHERE
                         is_delete = 0
                         AND trang_thai_thanh_toan = 'COMPLETED'
                         AND ngay_thanh_toan IS NOT NULL
-                        AND MONTH(ngay_thanh_toan) = MONTH(GETDATE())
-                        AND YEAR(ngay_thanh_toan) = YEAR(GETDATE())
+                        AND EXTRACT(MONTH FROM ngay_thanh_toan) = EXTRACT(MONTH FROM SYSDATE)
+                        AND EXTRACT(YEAR FROM ngay_thanh_toan) = EXTRACT(YEAR FROM SYSDATE)
                     """, nativeQuery = true)
     BigDecimal doanhThuThang();
 
@@ -110,8 +110,8 @@ public interface HoaDonRepository extends JpaRepository<HoaDon, Integer> {
 
     @Query("SELECT h FROM HoaDon h " +
             "WHERE (h.isDelete = false OR h.isDelete IS NULL) " +
-            "AND FUNCTION('MONTH', h.ngayTaoHoaDon) = FUNCTION('MONTH', CURRENT_DATE) " +
-            "AND FUNCTION('YEAR', h.ngayTaoHoaDon) = FUNCTION('YEAR', CURRENT_DATE)")
+            "AND EXTRACT(MONTH FROM h.ngayTaoHoaDon) = EXTRACT(MONTH FROM CURRENT_DATE) " +
+            "AND EXTRACT(YEAR FROM h.ngayTaoHoaDon) = EXTRACT(YEAR FROM CURRENT_DATE)")
     List<HoaDon> findAllInCurrentMonth();
 
     List<HoaDon> findByMaHoaDon(String maHoaDon);

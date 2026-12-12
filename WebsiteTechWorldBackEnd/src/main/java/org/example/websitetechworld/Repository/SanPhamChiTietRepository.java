@@ -69,6 +69,14 @@ public interface SanPhamChiTietRepository extends JpaRepository<SanPhamChiTiet, 
 
     Page<SanPhamChiTiet> findByIdSanPham_TrangThaiSanPham(TrangThaiSanPham trangThaiSanPham, Pageable pageable);
 
+    @Query(value = "SELECT spct FROM SanPhamChiTiet spct " +
+            "LEFT JOIN FETCH spct.idSanPham " +
+            "LEFT JOIN FETCH spct.idMau " +
+            "LEFT JOIN FETCH spct.idRom " +
+            "WHERE spct.idSanPham.trangThaiSanPham = :trangThaiSanPham",
+            countQuery = "SELECT COUNT(spct) FROM SanPhamChiTiet spct WHERE spct.idSanPham.trangThaiSanPham = :trangThaiSanPham")
+    Page<SanPhamChiTiet> findByIdSanPham_TrangThaiSanPhamWithDetails(@Param("trangThaiSanPham") TrangThaiSanPham trangThaiSanPham, Pageable pageable);
+
 
     @Modifying
     @Transactional

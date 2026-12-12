@@ -15,6 +15,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -36,15 +38,53 @@ public class PhieuGiamGiaClientService {
     }
 
     public List<PhieuGiamGiaAdminResponse> layDanhSachPhieuGiamGiaCuaKhach(String timKiem, Integer idKhachHang, BigDecimal giaTriDonHangToiThieu) {
-        if (idKhachHang == null) return null;
+        LocalDateTime now = LocalDateTime.now();
+        List<PhieuGiamGia> resultList = new ArrayList<>();
 
-        List<PhieuGiamGia> phieuList = khachHangGiamGiaRepository.findPhieuGiamGiaCuaKhach(
-                idKhachHang,
-                giaTriDonHangToiThieu,
-                timKiem
-        );
+        // 1. Nếu có idKhachHang, lấy các voucher đã cấp cho khách hàng
+        if (idKhachHang != null) {
+            List<PhieuGiamGia> personalList = khachHangGiamGiaRepository.findPhieuGiamGiaCuaKhach(
+                    idKhachHang,
+                    giaTriDonHangToiThieu,
+                    timKiem
+            );
+            if (personalList != null) {
+                resultList.addAll(personalList);
+            }
+        }
 
-        return phieuList.stream()
+        // 2. Lấy thêm voucher công khai hợp lệ (ISSUED, ACTIVE, soLuong > 0, ngayBatDau <= now <= ngayKetThuc)
+        List<PhieuGiamGia> allActive = phieuGiamGiaRepository.findAllByTrangThaiPhieuGiamGiaIn(List.of(TrangThaiPGG.ACTIVE));
+        for (PhieuGiamGia p : allActive) {
+            if (p.getTrangThaiPhatHanh() == TrangThaiPhatHanh.ISSUED
+                    && p.getSoLuong() != null && p.getSoLuong() > 0
+                    && (p.getNgayBatDau() == null || !now.isBefore(p.getNgayBatDau()))
+                    && (p.getNgayKetThuc() == null || !now.isAfter(p.getNgayKetThuc()))) {
+
+                // Kiểm tra điều kiện đơn hàng tối thiểu nếu có truyền vào
+                if (giaTriDonHangToiThieu != null && p.getGiaTriDonHangToiThieu() != null
+                        && giaTriDonHangToiThieu.compareTo(p.getGiaTriDonHangToiThieu()) < 0) {
+                    continue;
+                }
+
+                // Kiểm tra từ khóa tìm kiếm
+                if (timKiem != null && !timKiem.trim().isEmpty()) {
+                    String kw = timKiem.trim().toLowerCase();
+                    boolean matchCode = p.getMaGiamGia() != null && p.getMaGiamGia().toLowerCase().contains(kw);
+                    boolean matchName = p.getTenGiamGia() != null && p.getTenGiamGia().toLowerCase().contains(kw);
+                    if (!matchCode && !matchName) {
+                        continue;
+                    }
+                }
+
+                // Tránh duplicate nếu voucher đã có trong personalList
+                if (resultList.stream().noneMatch(existing -> existing.getId().equals(p.getId()))) {
+                    resultList.add(p);
+                }
+            }
+        }
+
+        return resultList.stream()
                 .map(phieu -> modelMapper.map(phieu, PhieuGiamGiaAdminResponse.class))
                 .collect(Collectors.toList());
     }

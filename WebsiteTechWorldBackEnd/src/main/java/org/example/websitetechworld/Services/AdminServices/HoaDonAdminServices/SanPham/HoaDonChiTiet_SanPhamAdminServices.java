@@ -7,6 +7,8 @@ import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
 
 @Service
 public class HoaDonChiTiet_SanPhamAdminServices {
@@ -18,15 +20,24 @@ public class HoaDonChiTiet_SanPhamAdminServices {
     }
 
     public void updateSoLuongProdcut(List<ChiTietHoaDon> chiTietHoaDons){
-        List<SanPhamChiTiet> listSanPhamChiTiet = new ArrayList<>();
-        for (ChiTietHoaDon chiTietHoaDon : chiTietHoaDons){
-            SanPhamChiTiet sanPhamChiTiet = sanPhamChiTietRepository.findById(chiTietHoaDon.getIdSanPhamChiTiet().getId()).orElseThrow(
-                    ()-> new IllegalArgumentException("San pham chi tiet nay khong ton tai")
-            );
-            sanPhamChiTiet.setSoLuong(sanPhamChiTiet.getSoLuong() - chiTietHoaDon.getSoLuong());
-            listSanPhamChiTiet.add(sanPhamChiTiet);
-        }
-        sanPhamChiTietRepository.saveAll(listSanPhamChiTiet);
+        // ✅ Batch: thay N lần findById() bằng findAllById() + Map để O(1) lookup
+        List<Integer> spctIds = chiTietHoaDons.stream()
+                .map(ct -> ct.getIdSanPhamChiTiet().getId())
+                .distinct()
+                .collect(Collectors.toList());
 
+        Map<Integer, SanPhamChiTiet> spctMap = sanPhamChiTietRepository.findAllById(spctIds)
+                .stream()
+                .collect(Collectors.toMap(SanPhamChiTiet::getId, s -> s));
+
+        for (ChiTietHoaDon chiTietHoaDon : chiTietHoaDons) {
+            SanPhamChiTiet sanPhamChiTiet = spctMap.get(chiTietHoaDon.getIdSanPhamChiTiet().getId());
+            if (sanPhamChiTiet == null) {
+                throw new IllegalArgumentException("San pham chi tiet nay khong ton tai");
+            }
+            sanPhamChiTiet.setSoLuong(sanPhamChiTiet.getSoLuong() - chiTietHoaDon.getSoLuong());
+        }
+
+        sanPhamChiTietRepository.saveAll(new ArrayList<>(spctMap.values()));
     }
 }

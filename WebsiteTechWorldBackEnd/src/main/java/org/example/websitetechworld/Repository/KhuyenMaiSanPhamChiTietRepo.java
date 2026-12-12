@@ -11,4 +11,11 @@ public interface KhuyenMaiSanPhamChiTietRepo extends JpaRepository<KhuyenMaiSanP
     List<KhuyenMaiSanPhamChiTiet> findByIdKhuyenMai_Id(Integer idKhuyenMaiId);
 
     List<KhuyenMaiSanPhamChiTiet> findByIdSanPhamChiTiet_Id(Integer idSanPhamChiTietId);
+
+    /**
+     * Batch fetch: lấy tất cả KhuyenMaiSanPhamChiTiet của nhiều KhuyenMai cùng lúc.
+     * Thay thế N lần gọi findByIdKhuyenMai_Id() bằng 1 query IN.
+     * Dùng trong getAllKhuyenMai() để tránh N+1.
+     */
+    List<KhuyenMaiSanPhamChiTiet> findByIdKhuyenMai_IdIn(List<Integer> khuyenMaiIds);
 }

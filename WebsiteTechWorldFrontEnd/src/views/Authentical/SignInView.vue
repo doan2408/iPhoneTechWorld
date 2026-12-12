@@ -3,29 +3,31 @@ import { ElMessage } from "element-plus";
 import { onMounted, reactive, ref, watch } from "vue";
 import { useRouter, useRoute } from "vue-router";
 import { useStore } from "vuex";
-import { User, Lock, ArrowRight } from "@element-plus/icons-vue"; // Import thêm Icon cho đẹp
+import { User, Lock, ArrowRight } from "@element-plus/icons-vue";
 import { cartService } from '@/service/ClientService/GioHang/GioHangClientService';
 import headerState from "@/components/Client/modules/headerState";
+import axios from "axios";
 
 const tai_khoan = ref("");
 const mat_khau = ref("");
 const errors = reactive({});
 const isLoading = ref(false);
+const isSocialLoading = ref(""); // 'google' | 'facebook' | ''
 const router = useRouter();
 const route = useRoute();
 const store = useStore();
 const emit = defineEmits(["switchToRegister"]);
-
-const count = ref(0)
+const count = ref(0);
 
 if (!store.hasModule('headerState')) {
-  store.registerModule('headerState', headerState)
+  store.registerModule('headerState', headerState);
 }
 
 const guiLenHeader = () => {
-  store.commit('headerState/setCartItemCount', count.value)
-}
+  store.commit('headerState/setCartItemCount', count.value);
+};
 
+// ─── Login truyền thống ───────────────────────────────────────────
 const handleLogin = async () => {
   if (!tai_khoan.value.trim() || !mat_khau.value.trim()) {
     ElMessage.error("Vui lòng nhập tài khoản và mật khẩu");
@@ -42,32 +44,26 @@ const handleLogin = async () => {
     if (!redirectPath || redirectPath === "/") {
       redirectPath = getDefaultRedirect();
     }
-
-    if (store.getters.isCustomer && !redirectPath.startsWith("/client")) {
-      redirectPath = `/client${redirectPath}`;
+    if (store.getters.isCustomer) {
+      if (redirectPath.startsWith("/?") || redirectPath === "/" || redirectPath === "/client/home") {
+        redirectPath = redirectPath === "/client/home" ? "/" : redirectPath;
+      } else if (!redirectPath.startsWith("/client")) {
+        redirectPath = `/client${redirectPath}`;
+      }
     } else if (!store.getters.isCustomer) {
       redirectPath = getDefaultRedirect();
     }
 
     router.push(redirectPath);
-    
     const user = JSON.parse(localStorage.getItem("user"));
-    try {
-      count.value = await cartService.cartCount(user.id);
-    } catch (error) {
-      console.error('Lỗi khi tải giỏ hàng:', error);
-    }
-    guiLenHeader()
-
+    try { count.value = await cartService.cartCount(user.id); } catch {}
+    guiLenHeader();
     ElMessage.success("Đăng nhập thành công !");
   } catch (err) {
     if (Array.isArray(err)) {
       err.forEach(({ field, message }) => {
-        if (field === "trang_thai") {
-          ElMessage.error(message);
-        } else {
-          errors[field] = message;
-        }
+        if (field === "trang_thai") ElMessage.error(message);
+        else errors[field] = message;
       });
     }
   } finally {
@@ -88,9 +84,116 @@ watch([tai_khoan, mat_khau], () => {
   delete errors.server;
 });
 
+// ─── Social login helper ──────────────────────────────────────────
+const handleSocialLoginResponse = async (data) => {
+  // Lưu giống login thường
+  store.commit("setRoles", data.roles);
+  store.commit("setTokens", { accessToken: data.accessToken, refreshToken: data.refreshToken });
+  store.commit("setLoggedIn", true);
+  localStorage.setItem("isLoggedIn", "true");
+
+  const userObj = {
+    id: data.id,
+    fullName: data.fullName,
+    roles: data.roles
+  };
+  store.commit("setUser", userObj);
+  localStorage.setItem("user", JSON.stringify(userObj));
+
+  try { count.value = await cartService.cartCount(data.id); } catch {}
+  guiLenHeader();
+  ElMessage.success(data.message || "Đăng nhập thành công!");
+
+  // Redirect giống hàm handleLogin
+  let redirectPath = route.query.redirect || getDefaultRedirect();
+  if (!redirectPath || redirectPath === "/") redirectPath = getDefaultRedirect();
+  if (store.getters.isCustomer) {
+    if (redirectPath.startsWith("/?") || redirectPath === "/" || redirectPath === "/client/home") {
+      redirectPath = redirectPath === "/client/home" ? "/" : redirectPath;
+    } else if (!redirectPath.startsWith("/client")) {
+      redirectPath = `/client${redirectPath}`;
+    }
+  } else if (!store.getters.isCustomer) redirectPath = getDefaultRedirect();
+
+  router.push(redirectPath);
+};
+
+// ─── GOOGLE SIGN-IN ───────────────────────────────────────────────
+const initGoogleSignIn = () => {
+  if (!window.google?.accounts) return;
+  window.google.accounts.id.initialize({
+    client_id: import.meta.env.VITE_GOOGLE_CLIENT_ID,
+    callback: async (response) => {
+      isSocialLoading.value = 'google';
+      try {
+        const res = await axios.post("http://localhost:8080/api/auth/social/google", {
+          idToken: response.credential
+        });
+        await handleSocialLoginResponse(res.data);
+      } catch (e) {
+        ElMessage.error(e?.response?.data?.message || "Đăng nhập Google thất bại");
+      } finally {
+        isSocialLoading.value = '';
+      }
+    }
+  });
+  window.google.accounts.id.renderButton(
+    document.getElementById('google-signin-btn'),
+    { theme: 'outline', size: 'large', type: 'standard', shape: 'rectangular', width: 380 }
+  );
+};
+
+// ─── FACEBOOK SIGN-IN ─────────────────────────────────────────────
+const handleFacebookLogin = () => {
+  if (!window.FB) { ElMessage.error("Facebook SDK chưa tải xong"); return; }
+  isSocialLoading.value = 'facebook';
+  window.FB.login(async (response) => {
+    if (response.status === 'connected') {
+      const { accessToken, userID } = response.authResponse;
+      try {
+        const res = await axios.post("http://localhost:8080/api/auth/social/facebook", {
+          accessToken, userId: userID
+        });
+        await handleSocialLoginResponse(res.data);
+      } catch (e) {
+        ElMessage.error(e?.response?.data?.message || "Đăng nhập Facebook thất bại");
+        isSocialLoading.value = '';
+      }
+    } else {
+      ElMessage.warning("Bạn đã hủy đăng nhập Facebook");
+      isSocialLoading.value = '';
+    }
+  }, { scope: 'email,public_profile' });
+};
+
 onMounted(() => {
   window.scrollTo({ top: 0, left: 0, behavior: "smooth" });
-})
+
+  // Load Google SDK
+  const gScript = document.createElement('script');
+  gScript.src = 'https://accounts.google.com/gsi/client';
+  gScript.async = true;
+  gScript.defer = true;
+  gScript.onload = initGoogleSignIn;
+  document.head.appendChild(gScript);
+
+  // Load Facebook SDK
+  window.fbAsyncInit = function() {
+    window.FB.init({
+      appId: import.meta.env.VITE_FACEBOOK_APP_ID,
+      cookie: true,
+      xfbml: true,
+      version: 'v19.0'
+    });
+  };
+  if (!document.getElementById('facebook-jssdk')) {
+    const fbScript = document.createElement('script');
+    fbScript.id = 'facebook-jssdk';
+    fbScript.src = 'https://connect.facebook.net/vi_VN/sdk.js';
+    fbScript.async = true;
+    document.head.appendChild(fbScript);
+  }
+});
 </script>
 
 <template>
@@ -167,6 +270,31 @@ onMounted(() => {
             Chưa có tài khoản?
             <span @click="emit('switchToRegister')" class="register-link">Đăng ký ngay</span>
           </div>
+
+          <!-- Social Divider -->
+          <div class="social-divider">
+            <span class="divider-line"></span>
+            <span class="divider-text">hoặc tiếp tục với</span>
+            <span class="divider-line"></span>
+          </div>
+
+          <!-- Google Sign-In Button (rendered by SDK) -->
+          <div id="google-signin-btn" class="google-btn-wrap"></div>
+
+          <!-- Facebook Sign-In Button -->
+          <button
+            type="button"
+            class="btn-facebook"
+            @click="handleFacebookLogin"
+            :disabled="isSocialLoading !== ''"
+          >
+            <span v-if="isSocialLoading === 'facebook'" class="loader"></span>
+            <svg v-else width="20" height="20" viewBox="0 0 24 24" fill="#1877F2">
+              <path d="M24 12.073c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.99 4.388 10.954 10.125 11.854v-8.385H7.078v-3.47h3.047V9.43c0-3.007 1.792-4.669 4.533-4.669 1.312 0 2.686.235 2.686.235v2.953H15.83c-1.491 0-1.956.925-1.956 1.874v2.25h3.328l-.532 3.47h-2.796v8.385C19.612 23.027 24 18.062 24 12.073z"/>
+            </svg>
+            <span v-if="isSocialLoading !== 'facebook'">Tiếp tục với Facebook</span>
+            <span v-else>Đang đăng nhập...</span>
+          </button>
         </form>
       </div>
     </div>
@@ -175,6 +303,56 @@ onMounted(() => {
 
 <style scoped>
 @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap');
+
+/* Social divider */
+.social-divider {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 0.5rem 0;
+}
+.divider-line {
+  flex: 1;
+  height: 1px;
+  background: rgba(255,255,255,0.12);
+}
+.divider-text {
+  font-size: 0.8rem;
+  color: #64748b;
+  white-space: nowrap;
+}
+
+/* Google button wrapper */
+.google-btn-wrap {
+  display: flex;
+  justify-content: center;
+  min-height: 42px;
+}
+
+/* Facebook button */
+.btn-facebook {
+  width: 100%;
+  background: #1877F2;
+  color: white;
+  padding: 0.75rem 1rem;
+  border-radius: 12px;
+  border: none;
+  font-size: 0.95rem;
+  font-weight: 600;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  transition: all 0.25s ease;
+  font-family: 'Plus Jakarta Sans', sans-serif;
+}
+.btn-facebook:hover:not(:disabled) {
+  background: #0d65d8;
+  transform: translateY(-1px);
+  box-shadow: 0 8px 20px rgba(24,119,242,0.35);
+}
+.btn-facebook:disabled { opacity: 0.65; cursor: not-allowed; }
 
 .auth-wrapper {
   display: flex;

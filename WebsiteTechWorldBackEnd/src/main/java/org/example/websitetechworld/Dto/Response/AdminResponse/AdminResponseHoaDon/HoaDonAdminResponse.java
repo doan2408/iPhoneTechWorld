@@ -103,4 +103,45 @@ public class HoaDonAdminResponse {
         hoaDonAdminResponse.setEmailNguoiNhan(hoaDon.getEmailNguoiNhan());
         return hoaDonAdminResponse;
     }
+
+    public static HoaDonAdminResponse convertDtoWithoutChildren(HoaDon hoaDon) {
+        HoaDonAdminResponse hoaDonAdminResponse = new HoaDonAdminResponse();
+        hoaDonAdminResponse.setIdHoaDon(hoaDon.getId());
+        hoaDonAdminResponse.setMaHoaDon(hoaDon.getMaHoaDon());
+        hoaDonAdminResponse.setMaVanDon(hoaDon.getMaVanDon());
+        if (hoaDon.getIdKhachHang() != null){
+            hoaDonAdminResponse.setIdKhachHang(hoaDon.getIdKhachHang().getId());
+            hoaDonAdminResponse.setMaKhachHang(hoaDon.getIdKhachHang().getMaKhachHang());
+            if (hoaDon.getIdKhachHang().getHangThanhVien() != null && hoaDon.getIdKhachHang().getHangThanhVien().getTenHang() != null) {
+                hoaDonAdminResponse.setHangKhachHang(hoaDon.getIdKhachHang().getHangThanhVien().getTenHang().name());
+            }
+            hoaDonAdminResponse.setTenKhachHang(hoaDon.getIdKhachHang().getTenKhachHang());
+        }
+        if (hoaDon.getIdPhieuGiamGia() != null){
+            hoaDonAdminResponse.setIdPhieuGiamGia(hoaDon.getIdPhieuGiamGia().getId());
+            hoaDonAdminResponse.setMaPhieuGiamGia(hoaDon.getIdPhieuGiamGia().getMaGiamGia());
+            hoaDonAdminResponse.setTenPhieuGiamGia(hoaDon.getIdPhieuGiamGia().getTenGiamGia());
+        }
+
+        hoaDonAdminResponse.setTenNguoiMua(hoaDon.getTenNguoiMua());
+        hoaDonAdminResponse.setTenNguoiNhan(hoaDon.getTenNguoiNhan());
+        hoaDonAdminResponse.setDiaChiGiaoHang(hoaDon.getDiaChiGiaoHang());
+        hoaDonAdminResponse.setSdtNguoiMua(hoaDon.getSdtNguoiMua());
+        hoaDonAdminResponse.setSdtNguoiNhan(hoaDon.getSdtNguoiNhan());
+        hoaDonAdminResponse.setPhiShip(hoaDon.getPhiShip());
+        hoaDonAdminResponse.setTongTien(hoaDon.getTongTien());
+        hoaDonAdminResponse.setSoTienGiam(hoaDon.getSoTienGiam());
+        hoaDonAdminResponse.setThanhTien(hoaDon.getThanhTien());
+        hoaDonAdminResponse.setNgayTao(hoaDon.getNgayTaoHoaDon());
+        hoaDonAdminResponse.setNgayDatHang(hoaDon.getNgayDatHang());
+        hoaDonAdminResponse.setIsShipping(hoaDon.getIsShipping());
+        hoaDonAdminResponse.setLoaiHoaDon(hoaDon.getLoaiHoaDon() != null ? hoaDon.getLoaiHoaDon().getDisplayName() : null);
+        hoaDonAdminResponse.setNgayThanhToan(hoaDon.getNgayThanhToan());
+        hoaDonAdminResponse.setTrangThaiThanhToan(hoaDon.getTrangThaiThanhToan() != null ? hoaDon.getTrangThaiThanhToan().name() : null );
+        hoaDonAdminResponse.setTrangThaiDonHang(hoaDon.getTrangThaiDonHang() != null ? hoaDon.getTrangThaiDonHang().getDisplayName() : null );
+        hoaDonAdminResponse.setShippingMethod(hoaDon.getShippingMethod() != null ? hoaDon.getShippingMethod().getCode() : null);
+        hoaDonAdminResponse.setEmailNguoiNhan(hoaDon.getEmailNguoiNhan());
+        hoaDonAdminResponse.setChiTietHoaDonAdminResponseList(new java.util.ArrayList<>());
+        return hoaDonAdminResponse;
+    }
 }

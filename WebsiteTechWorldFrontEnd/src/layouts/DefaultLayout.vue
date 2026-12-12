@@ -27,6 +27,6 @@ import Footer from '@/components/Client/Footer.vue';
 
 /* Đẩy toàn bộ nội dung xuống đúng bằng chiều cao header */
 .page-content {
-    margin-top: 69px; /* thay 80px bằng đúng chiều cao header của bạn */
+    margin-top: 98px; /* header 2 tầng: top bar 56px + nav bar 42px */
 }
 </style>

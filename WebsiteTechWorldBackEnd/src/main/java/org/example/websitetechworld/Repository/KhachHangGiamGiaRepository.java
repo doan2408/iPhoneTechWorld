@@ -12,6 +12,7 @@ import org.springframework.data.repository.query.Param;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Set;
 
 public interface KhachHangGiamGiaRepository extends JpaRepository<KhachHangGiamGia, Integer> {
 
@@ -68,4 +69,17 @@ public interface KhachHangGiamGiaRepository extends JpaRepository<KhachHangGiamG
     Page<KhachHangGiamGia> findVouchersByKhachHangIdAndTimKiem(@Param("idKhachHang") Integer idKhachHang,
                                                            @Param("search") String search,
                                                            Pageable pageable);
+    /**
+     * Batch fetch: lấy KhachHangGiamGia của nhiều khách hàng cùng lúc bằng IN clause.
+     * Thay thế N lần findByIdPhieuGiamGiaAndIdKhachHangAndIsUser() trong giftPhieuGiamGia().
+     */
+    @Query("SELECT khgg FROM KhachHangGiamGia khgg " +
+            "WHERE khgg.idPhieuGiamGia = :idPhieuGiamGia " +
+            "AND khgg.idKhachHang.id IN :khachHangIds " +
+            "AND khgg.isUser = :isUser")
+    List<KhachHangGiamGia> findByIdPhieuGiamGiaAndIdKhachHangIdsAndIsUser(
+            @Param("idPhieuGiamGia") PhieuGiamGia idPhieuGiamGia,
+            @Param("khachHangIds") List<Integer> khachHangIds,
+            @Param("isUser") Boolean isUser
+    );
 }

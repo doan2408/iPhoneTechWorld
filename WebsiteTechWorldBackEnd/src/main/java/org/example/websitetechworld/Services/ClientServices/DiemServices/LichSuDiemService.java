@@ -18,10 +18,8 @@ import org.springframework.stereotype.Service;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.*;
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Map;
-import java.util.Optional;
+import java.util.*;
+import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
@@ -126,9 +124,23 @@ public class LichSuDiemService {
         List<LichSuDiem> lichSuCong = lichSuDiemRepository.findLichSuDiemChuaTru(idKhachHang, LoaiDiem.CONG, now);
         BigDecimal diemConLai = diemCanDoi;
 
+        // ✅ Batch: thay N lần tongDiemDaTruTheoLichSu() bằng 1 query GROUP BY
+        List<Integer> lichSuIds = lichSuCong.stream().map(LichSuDiem::getId).collect(Collectors.toList());
+        Map<Integer, BigDecimal> daTruMap = lichSuIds.isEmpty()
+                ? new HashMap<>()
+                : chiTietLichSuDiemRepository.tongDiemDaTruGroupByLichSuId(lichSuIds)
+                        .stream()
+                        .collect(Collectors.toMap(
+                                row -> ((Number) row[0]).intValue(),
+                                row -> (BigDecimal) row[1]
+                        ));
+
+        // ✅ Collect all chi tiết rồi saveAll 1 lần
+        List<ChiTietLichSuDiem> chiTietCanLuu = new ArrayList<>();
+
         for (LichSuDiem lichSu : lichSuCong) {
             // tong diem da tru trong 1 ban ghi lich su
-            BigDecimal daTru = chiTietLichSuDiemRepository.tongDiemDaTruTheoLichSu(lichSu.getId());
+            BigDecimal daTru = daTruMap.getOrDefault(lichSu.getId(), BigDecimal.ZERO);
             // số điểm khả dụng từ 1 bản ghi lịch sử
             BigDecimal diemCon = lichSu.getSoDiem().subtract(daTru);
 
@@ -143,12 +155,15 @@ public class LichSuDiemService {
             chiTiet.setLichSuDiem(lichSu);
             chiTiet.setSoDiemDaTru(diemTru);
             chiTiet.setNgayTru(Instant.now());
-            chiTietLichSuDiemRepository.save(chiTiet);
+            chiTietCanLuu.add(chiTiet);
 
             // cập nhật lại xem số điểm còn trừ là bao nhiêu nữa để đổi voucher
             diemConLai = diemConLai.subtract(diemTru);
             if (diemConLai.compareTo(BigDecimal.ZERO) <= 0) break;
         }
+
+        // ✅ saveAll 1 lần thay vì N lần save
+        chiTietLichSuDiemRepository.saveAll(chiTietCanLuu);
 
         if (diemConLai.compareTo(BigDecimal.ZERO) > 0) {
             errors.add(Map.of("field", "diemConLai", "message", "Không đủ điểm để đổi phiếu giảm giá"));

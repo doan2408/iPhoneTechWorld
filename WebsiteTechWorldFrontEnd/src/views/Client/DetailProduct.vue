@@ -497,13 +497,16 @@ watch([selectedRom], () => {
 let statusUpdateInterval = null;
 const getNextUpdateDelay = async () => {
   try {
-    const response = await nextDelayClient()
-    const delay = Math.max(1000, response.delay || 60_000);
-    return delay;
+    const response = await nextDelayClient();
+    let delay = response.delay || 60_000;
+    // Tránh tràn số nguyên 32-bit (2^31 - 1) trong setInterval của trình duyệt
+    if (delay > 2147483647 || delay <= 0 || delay > 60_000) {
+      delay = 60_000;
+    }
+    return Math.max(5000, delay);
   } catch (error) {
     if (error.name !== 'AbortError') {
       console.error('Không thể lấy thời gian cập nhật:', error);
-      toast.error('Không thể lấy thời gian cập nhật');
     }
     return 60_000;
   }

@@ -17,6 +17,9 @@ import java.util.List;
 public interface LichSuHoaDonRepository extends JpaRepository<LichSuHoaDon,Integer> {
     Page<LichSuHoaDon> findByIdHoaDon_Id(Integer idHoaDon, Pageable pageable);
 
+    @Query("SELECT ls FROM LichSuHoaDon ls WHERE ls.idHoaDon.id IN :hoaDonIds")
+    List<LichSuHoaDon> findByIdHoaDon_IdIn(@Param("hoaDonIds") java.util.Collection<Integer> hoaDonIds);
+
     @Query("""
             SELECT new org.example.websitetechworld.Dto.Response.AdminResponse.AdminResponseHoaDon.TabHoaDonAdminResponse(
                 hd.id

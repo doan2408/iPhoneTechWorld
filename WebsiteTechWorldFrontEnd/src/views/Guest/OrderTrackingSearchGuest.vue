@@ -1,236 +1,247 @@
 <template>
-    <div class="track-order-container">
-        <div class="track-order-card">
-            <h1 class="card-title">Theo Dõi Đơn Hàng Của Bạn</h1>
-            <p class="card-description">
-                Nhập mã vận đơn của bạn vào ô bên dưới để xem trạng thái cập nhật mới nhất của đơn hàng.
-            </p>
-            <form @submit.prevent="handleSubmit" class="tracking-form">
-                <div class="form-group">
-                    <label for="tracking-number" class="form-label">Mã Vận Đơn</label>
-                    <input id="tracking-number" type="text" v-model="trackingNumber" placeholder="Ví dụ: VD001"
-                        class="form-input" required />
-                    <label for="tracking-number" class="form-label">Số điện thoại người nhận</label>
-                    <input id="tracking-number" type="text" v-model="sdt" placeholder="Ví dụ: 0987 654 321"
-                        class="form-input" required />
-                </div>
-                <button type="submit" class="submit-button">
-                    <svg class="search-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24"
-                        xmlns="http://www.w3.org/2000/svg">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                            d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path>
-                    </svg>
-                    Theo Dõi Ngay
-                </button>
-            </form>
-            <p class="card-footer">
-                Nếu bạn gặp bất kỳ vấn đề nào hoặc không tìm thấy đơn hàng, vui lòng liên hệ bộ phận hỗ trợ của chúng
-                tôi để được giúp đỡ.
-            </p>
+  <div class="track-page">
+    <div class="track-wrap">
+
+      <!-- Left decorative panel -->
+      <div class="track-left">
+        <div class="track-left-content">
+          <div class="track-icon-big">📦</div>
+          <h2>Theo dõi đơn hàng</h2>
+          <p>Nhập mã vận đơn và số điện thoại để xem trạng thái đơn hàng của bạn theo thời gian thực.</p>
+          <div class="track-steps">
+            <div class="tstep"><span class="tstep-num">1</span><span>Nhập mã vận đơn</span></div>
+            <div class="tstep"><span class="tstep-num">2</span><span>Xác thực số điện thoại</span></div>
+            <div class="tstep"><span class="tstep-num">3</span><span>Xem trạng thái đơn hàng</span></div>
+          </div>
         </div>
+      </div>
+
+      <!-- Right form panel -->
+      <div class="track-right">
+        <div class="track-form-card">
+          <div class="tfc-header">
+            <i class="fa fa-search-location tfc-icon"></i>
+            <h1 class="tfc-title">Tra Cứu Đơn Hàng</h1>
+            <p class="tfc-subtitle">Nhập thông tin bên dưới để tìm đơn hàng</p>
+          </div>
+
+          <form @submit.prevent="handleSubmit" class="tform">
+            <div class="tform-group">
+              <label class="tform-label">
+                <i class="fa fa-barcode"></i> Mã Vận Đơn
+              </label>
+              <input
+                type="text"
+                v-model="trackingNumber"
+                placeholder="Ví dụ: VD001"
+                class="tform-input"
+                required
+              />
+            </div>
+
+            <div class="tform-group">
+              <label class="tform-label">
+                <i class="fa fa-phone"></i> Số Điện Thoại Người Nhận
+              </label>
+              <input
+                type="text"
+                v-model="sdt"
+                placeholder="Ví dụ: 0987 654 321"
+                class="tform-input"
+                required
+              />
+            </div>
+
+            <button type="submit" class="tform-submit" :disabled="isSearching">
+              <span v-if="isSearching" class="btn-spinner"></span>
+              <i v-else class="fa fa-search"></i>
+              {{ isSearching ? 'Đang tìm...' : 'Theo Dõi Ngay' }}
+            </button>
+          </form>
+
+          <p class="tfc-note">
+            <i class="fa fa-info-circle"></i>
+            Gặp khó khăn? Liên hệ <a href="tel:1800xxxx">1800 XXXX</a> để được hỗ trợ.
+          </p>
+        </div>
+      </div>
     </div>
+  </div>
 </template>
 
 <script setup>
 import router from '@/router'
 import { ref, watch } from 'vue'
 import { findIdHoaDonByMVDAndSdtGuest } from '@/Service/ClientService/HoaDon/MyOrderClient'
-import { useToast } from "vue-toastification";
+import { useToast } from "vue-toastification"
 
 const trackingNumber = ref('')
 const sdt = ref('')
+const isSearching = ref(false)
 const toast = useToast()
 
 const handleSubmit = async () => {
-    console.log('Mã vận đơn đã nhập:', trackingNumber.value, sdt.value)
-    const res = await findIdHoaDonByMVDAndSdtGuest(trackingNumber.value, sdt.value);
+  isSearching.value = true
+  try {
+    const res = await findIdHoaDonByMVDAndSdtGuest(trackingNumber.value, sdt.value)
     const data = res.data
     if (data.length > 0) {
-        toast.success('Tìm thấy đơn hàng thành công')
-        devliveryProcessing(data);
+      toast.success('Tìm thấy đơn hàng!')
+      router.push({ name: 'orderTrackingGuest', params: { id: data[0] } })
     } else {
-        toast.error('Không tìm thấy đơn hàng bạn muốn theo dõi')
+      toast.error('Không tìm thấy đơn hàng')
     }
+  } catch {
+    toast.error('Đã xảy ra lỗi, vui lòng thử lại')
+  } finally {
+    isSearching.value = false
+  }
 }
 
-const devliveryProcessing = async (data) => {
-  router.push({
-    name: "orderTrackingGuest",
-    params: { id: data[0] },
-  });
-};
-
-watch(sdt, (newVal) => {
-  sdt.value = newVal.replace(/\s+/g, '')
-})
+watch(sdt, (v) => { sdt.value = v.replace(/\s+/g, '') })
 </script>
-    
+
 <style scoped>
-/* Container chính */
-.track-order-container {
-    display: flex;
-    justify-content: center;
-    align-items: center;
-    min-height: 100vh;
-    background: linear-gradient(135deg, #f0f2f5 0%, #e0e5ec 100%);
-    /* Nền gradient nhẹ nhàng */
-    padding: 20px;
-    box-sizing: border-box;
-    font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
-    background-image: url('https://png.pngtree.com/thumb_back/fh260/background/20190221/ourmid/pngtree-move-the-company-goods-transport-image_12000.jpg');
-    background-size: cover;
-    background-repeat: no-repeat;
-    background-position: center;
-    background-attachment: fixed;
-    min-height: 100vh;
+.track-page {
+  min-height: calc(100vh - 98px);
+  background: #f2f2f2;
+  display: flex;
+  align-items: center;
+  padding: 40px 20px;
+  font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif;
 }
 
-/* Thẻ chứa nội dung */
-.track-order-card {
-    background-color: #ffffff;
-    border-radius: 12px;
-    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.1);
-    /* Đổ bóng mềm mại */
-    padding: 40px;
-    max-width: 500px;
-    width: 100%;
-    text-align: center;
-    box-sizing: border-box;
-    transition: transform 0.3s ease-in-out;
+.track-wrap {
+  max-width: 960px;
+  width: 100%;
+  margin: 0 auto;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0;
+  background: #fff;
+  border-radius: 20px;
+  box-shadow: 0 8px 40px rgba(0,0,0,0.12);
+  overflow: hidden;
+  min-height: 520px;
 }
 
-.track-order-card:hover {
-    transform: translateY(-5px);
-    /* Hiệu ứng nhấc nhẹ khi di chuột qua */
+/* ── Left Panel ── */
+.track-left {
+  background: linear-gradient(145deg, #1d1d1f 0%, #2c2c2e 100%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 48px 36px;
 }
 
-/* Tiêu đề */
-.card-title {
-    font-size: 2.5em;
-    font-weight: 700;
-    color: #333;
-    margin-bottom: 15px;
-    letter-spacing: -0.5px;
+.track-left-content { color: #fff; text-align: center; }
+
+.track-icon-big { font-size: 56px; margin-bottom: 20px; animation: float 3s ease-in-out infinite; }
+@keyframes float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-10px); } }
+
+.track-left-content h2 { font-size: 24px; font-weight: 800; margin-bottom: 12px; color: #fff; }
+.track-left-content p { font-size: 14px; color: rgba(255,255,255,0.6); line-height: 1.7; margin-bottom: 32px; }
+
+.track-steps { display: flex; flex-direction: column; gap: 14px; text-align: left; }
+.tstep {
+  display: flex; align-items: center; gap: 12px;
+  font-size: 13px; color: rgba(255,255,255,0.8);
+}
+.tstep-num {
+  width: 28px; height: 28px; background: #e30019; border-radius: 50%;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 12px; font-weight: 800; color: #fff; flex-shrink: 0;
 }
 
-/* Mô tả */
-.card-description {
-    font-size: 1.1em;
-    color: #666;
-    margin-bottom: 30px;
-    line-height: 1.6;
+/* ── Right Panel ── */
+.track-right {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 48px 40px;
 }
 
-/* Form */
-.tracking-form {
-    display: flex;
-    flex-direction: column;
-    gap: 25px;
+.track-form-card { width: 100%; max-width: 380px; }
+
+.tfc-header { text-align: center; margin-bottom: 32px; }
+.tfc-icon {
+  font-size: 36px; color: #e30019; margin-bottom: 12px; display: block;
+}
+.tfc-title { font-size: 24px; font-weight: 800; color: #1d1d1f; margin: 0 0 8px; }
+.tfc-subtitle { font-size: 14px; color: #888; margin: 0; }
+
+.tform { display: flex; flex-direction: column; gap: 20px; }
+
+.tform-group { display: flex; flex-direction: column; gap: 7px; }
+.tform-label {
+  font-size: 13px; font-weight: 700; color: #444;
+  display: flex; align-items: center; gap: 6px;
+}
+.tform-label i { color: #e30019; }
+
+.tform-input {
+  padding: 13px 16px;
+  border: 1.5px solid #e5e5e5;
+  border-radius: 10px;
+  font-size: 14px;
+  color: #1d1d1f;
+  outline: none;
+  transition: border-color 0.2s, box-shadow 0.2s;
+  font-family: inherit;
+  width: 100%;
+  box-sizing: border-box;
+}
+.tform-input::placeholder { color: #bbb; }
+.tform-input:focus {
+  border-color: #e30019;
+  box-shadow: 0 0 0 3px rgba(227,0,25,0.08);
 }
 
-.form-group {
-    text-align: left;
+.tform-submit {
+  width: 100%;
+  padding: 14px;
+  background: #e30019;
+  color: #fff;
+  border: none;
+  border-radius: 10px;
+  font-size: 15px;
+  font-weight: 700;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  transition: all 0.2s;
+  margin-top: 4px;
 }
+.tform-submit:hover:not(:disabled) { background: #c40015; transform: translateY(-1px); box-shadow: 0 6px 20px rgba(227,0,25,0.3); }
+.tform-submit:disabled { background: #ccc; cursor: not-allowed; }
 
-/* Nhãn input */
-.form-label {
-    display: block;
-    font-size: 1.1em;
-    font-weight: 600;
-    color: #444;
-    margin-bottom: 8px;
+.btn-spinner {
+  width: 16px; height: 16px;
+  border: 2px solid rgba(255,255,255,0.4);
+  border-top-color: #fff;
+  border-radius: 50%;
+  animation: spin 0.6s linear infinite;
 }
+@keyframes spin { to { transform: rotate(360deg); } }
 
-/* Input */
-.form-input {
-    width: 100%;
-    padding: 15px 20px;
-    border: 2px solid #ddd;
-    border-radius: 8px;
-    font-size: 1.1em;
-    color: #333;
-    outline: none;
-    transition: border-color 0.3s ease, box-shadow 0.3s ease;
-    box-sizing: border-box;
+.tfc-note {
+  text-align: center;
+  font-size: 12px;
+  color: #aaa;
+  margin-top: 24px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
 }
+.tfc-note a { color: #e30019; text-decoration: none; font-weight: 600; }
+.tfc-note a:hover { text-decoration: underline; }
 
-.form-input::placeholder {
-    color: #aaa;
-}
-
-.form-input:focus {
-    border-color: #6a82fb;
-    /* Màu tím-xanh đẹp cho focus */
-    box-shadow: 0 0 0 4px rgba(106, 130, 251, 0.2);
-    /* Đổ bóng nhẹ khi focus */
-}
-
-/* Nút submit */
-.submit-button {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    width: 100%;
-    padding: 15px 25px;
-    background: linear-gradient(45deg, #6a82fb 0%, #fc5c7d 100%);
-    /* Gradient từ tím-xanh sang hồng */
-    color: #fff;
-    border: none;
-    border-radius: 8px;
-    font-size: 1.2em;
-    font-weight: 700;
-    cursor: pointer;
-    transition: all 0.3s ease;
-    box-shadow: 0 5px 15px rgba(0, 0, 0, 0.15);
-}
-
-.submit-button:hover {
-    background: linear-gradient(45deg, #5c70e0 0%, #e04c6c 100%);
-    /* Gradient hơi tối hơn khi hover */
-    box-shadow: 0 8px 20px rgba(0, 0, 0, 0.2);
-    transform: translateY(-2px);
-    /* Hiệu ứng nhấc nhẹ khi hover */
-}
-
-.submit-button:active {
-    transform: translateY(0);
-    box-shadow: 0 3px 10px rgba(0, 0, 0, 0.1);
-}
-
-/* Icon tìm kiếm */
-.search-icon {
-    width: 22px;
-    height: 22px;
-    margin-right: 10px;
-}
-
-/* Chân thẻ */
-.card-footer {
-    font-size: 0.95em;
-    color: #888;
-    margin-top: 30px;
-    line-height: 1.5;
-}
-
-/* Điều chỉnh responsive */
-@media (max-width: 600px) {
-    .track-order-card {
-        padding: 30px 20px;
-        margin: 10px;
-    }
-
-    .card-title {
-        font-size: 2em;
-    }
-
-    .card-description {
-        font-size: 1em;
-    }
-
-    .form-label,
-    .form-input,
-    .submit-button {
-        font-size: 1em;
-    }
+@media (max-width: 700px) {
+  .track-wrap { grid-template-columns: 1fr; }
+  .track-left { padding: 32px 24px; }
+  .track-right { padding: 32px 24px; }
 }
 </style>

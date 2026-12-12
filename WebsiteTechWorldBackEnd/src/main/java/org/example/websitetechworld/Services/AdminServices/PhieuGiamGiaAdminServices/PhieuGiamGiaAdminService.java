@@ -13,6 +13,7 @@ import org.example.websitetechworld.Repository.*;
 import org.example.websitetechworld.Services.LoginServices.CustomUserDetails;
 import org.example.websitetechworld.exception.ResourceNotFoundException;
 import org.example.websitetechworld.exception.ValidationException;
+import org.example.websitetechworld.util.BatchUtils;
 import org.modelmapper.ModelMapper;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
@@ -201,13 +202,21 @@ public class PhieuGiamGiaAdminService {
 
     @Transactional
     public void capNhatTrangThaiPhieuGiamGia (LocalDateTime hienTai) {
-        List<PhieuGiamGia> danhSachPhieu = phieuGiamGiaRepository.findAllByTrangThaiPhieuGiamGiaIn(List.of(TrangThaiPGG.NOT_STARTED, TrangThaiPGG.ACTIVE));
+        List<PhieuGiamGia> danhSachPhieu = phieuGiamGiaRepository.findAllByTrangThaiPhieuGiamGiaIn(
+                List.of(TrangThaiPGG.NOT_STARTED, TrangThaiPGG.ACTIVE));
+
+        // ✅ Chỉ cập nhật những phiếu thực sự có thay đổi trạng thái
+        List<PhieuGiamGia> phieuCanCapNhat = new ArrayList<>();
         for (PhieuGiamGia phieu : danhSachPhieu) {
             TrangThaiPGG trangThaiMoi = xacDinhTrangThaiPhieu(phieu, hienTai);
             if (phieu.getTrangThaiPhieuGiamGia() != trangThaiMoi) {
                 phieu.setTrangThaiPhieuGiamGia(trangThaiMoi);
-                phieuGiamGiaRepository.save(phieu);
+                phieuCanCapNhat.add(phieu);
             }
+        }
+        // ✅ saveAll 1 lần thay vì N lần save() riêng lẻ
+        if (!phieuCanCapNhat.isEmpty()) {
+            phieuGiamGiaRepository.saveAll(phieuCanCapNhat);
         }
     }
 
@@ -269,21 +278,29 @@ public class PhieuGiamGiaAdminService {
     }
 
     private PhieuGiamGiaClientResponse anhXa (KhachHangGiamGia khachHangGiamGia) {
-        PhieuGiamGiaClientResponse response = new PhieuGiamGiaClientResponse();
-        response.setId(khachHangGiamGia.getIdPhieuGiamGia().getId());
-        response.setMaGiamGia(khachHangGiamGia.getIdPhieuGiamGia().getMaGiamGia());
-        response.setTenGiamGia(khachHangGiamGia.getIdPhieuGiamGia().getTenGiamGia());
-        response.setLoaiGiamGia(khachHangGiamGia.getIdPhieuGiamGia().getLoaiGiamGia());
-        response.setGiaTriGiamGia(khachHangGiamGia.getIdPhieuGiamGia().getGiaTriGiamGia());
-        response.setGiaTriDonHangToiThieu(khachHangGiamGia.getIdPhieuGiamGia().getGiaTriDonHangToiThieu());
-        response.setGiaTriGiamGiaToiDa(khachHangGiamGia.getIdPhieuGiamGia().getGiaTriGiamGiaToiDa());
-        response.setNgayBatDau(khachHangGiamGia.getIdPhieuGiamGia().getNgayBatDau());
-        response.setNgayKetThuc(khachHangGiamGia.getIdPhieuGiamGia().getNgayKetThuc());
-        response.setSoLuong(khachHangGiamGia.getIdPhieuGiamGia().getSoLuong());
-        response.setDaDung(khachHangGiamGia.getIsUser());
-        response.setTrangThaiPhatHanh(khachHangGiamGia.getIdPhieuGiamGia().getTrangThaiPhatHanh());
-        response.setTrangThaiPhieuGiamGia(khachHangGiamGia.getIdPhieuGiamGia().getTrangThaiPhieuGiamGia());
+        return anhXaWithPreloaded(khachHangGiamGia, null);
+    }
 
+    private PhieuGiamGiaClientResponse anhXaWithPreloaded (KhachHangGiamGia khachHangGiamGia, PhieuGiamGia pgg) {
+        if (pgg == null && khachHangGiamGia.getIdPhieuGiamGia() != null) {
+            pgg = khachHangGiamGia.getIdPhieuGiamGia();
+        }
+        PhieuGiamGiaClientResponse response = new PhieuGiamGiaClientResponse();
+        if (pgg != null) {
+            response.setId(pgg.getId());
+            response.setMaGiamGia(pgg.getMaGiamGia());
+            response.setTenGiamGia(pgg.getTenGiamGia());
+            response.setLoaiGiamGia(pgg.getLoaiGiamGia());
+            response.setGiaTriGiamGia(pgg.getGiaTriGiamGia());
+            response.setGiaTriDonHangToiThieu(pgg.getGiaTriDonHangToiThieu());
+            response.setGiaTriGiamGiaToiDa(pgg.getGiaTriGiamGiaToiDa());
+            response.setNgayBatDau(pgg.getNgayBatDau());
+            response.setNgayKetThuc(pgg.getNgayKetThuc());
+            response.setSoLuong(pgg.getSoLuong());
+            response.setTrangThaiPhatHanh(pgg.getTrangThaiPhatHanh());
+            response.setTrangThaiPhieuGiamGia(pgg.getTrangThaiPhieuGiamGia());
+        }
+        response.setDaDung(khachHangGiamGia.getIsUser());
         return response;
     }
 
@@ -322,7 +339,33 @@ public class PhieuGiamGiaAdminService {
         Page<KhachHangGiamGia> trangKhachHangGiamGia =
                 khachHangGiamGiaRepository.findVouchersByKhachHangIdAndTimKiem(idKhachHang, search, phanTrang);
 
-        return trangKhachHangGiamGia.map(this::anhXa);
+        List<KhachHangGiamGia> khggList = trangKhachHangGiamGia.getContent();
+        if (khggList.isEmpty()) {
+            return new org.springframework.data.domain.PageImpl<>(Collections.emptyList(), phanTrang, 0);
+        }
+
+        // Batch fetch PhieuGiamGia cho toàn bộ trang thay vì N+1 queries
+        List<Integer> pggIds = khggList.stream()
+                .map(KhachHangGiamGia::getIdPhieuGiamGia)
+                .filter(Objects::nonNull)
+                .map(PhieuGiamGia::getId)
+                .filter(Objects::nonNull)
+                .distinct()
+                .toList();
+
+        Map<Integer, PhieuGiamGia> pggMap = BatchUtils.batchFetchAsMap(
+                pggIds,
+                batch -> phieuGiamGiaRepository.findAllById(batch),
+                PhieuGiamGia::getId
+        );
+
+        List<PhieuGiamGiaClientResponse> responses = khggList.stream().map(khgg -> {
+            Integer pggId = khgg.getIdPhieuGiamGia() != null ? khgg.getIdPhieuGiamGia().getId() : null;
+            PhieuGiamGia pgg = pggId != null ? pggMap.get(pggId) : null;
+            return anhXaWithPreloaded(khgg, pgg);
+        }).toList();
+
+        return new org.springframework.data.domain.PageImpl<>(responses, phanTrang, trangKhachHangGiamGia.getTotalElements());
     }
 
     @Transactional
@@ -360,29 +403,59 @@ public class PhieuGiamGiaAdminService {
                 return result;
             }
 
-            List<KhachHang> customersToGift = eligibleCustomers.stream().toList();
+            // ✅ Batch load toàn bộ existing records bằng 1 query IN
+            //    thay vì N lần findByIdPhieuGiamGiaAndIdKhachHangAndIsUser() trong loop
+            List<Integer> eligibleKhachHangIds = eligibleCustomers.stream()
+                    .map(KhachHang::getId)
+                    .collect(Collectors.toList());
 
-            if (customersToGift.isEmpty()) {
-                result.put("message", "Không có khách hàng nào đủ điều kiện nhận phiếu");
-                result.put("code", 0);
-                return result;
+            // ✅ Batch fetch existing KhachHangGiamGia records (partition tự động nếu > 500)
+            Set<Integer> khachHangDaCo = BatchUtils.batchFetch(
+                    eligibleKhachHangIds,
+                    batch -> khachHangGiamGiaRepository.findByIdPhieuGiamGiaAndIdKhachHangIdsAndIsUser(
+                            phieuGiamGia, batch, false)
+            ).stream()
+                    .map(khgg -> khgg.getIdKhachHang().getId())
+                    .collect(Collectors.toSet());
+
+            // Phân loại: có rồi vs chưa có
+            List<KhachHang> daTaoTruoc = eligibleCustomers.stream()
+                    .filter(kh -> khachHangDaCo.contains(kh.getId()))
+                    .collect(Collectors.toList());
+            List<KhachHang> chuaCo = eligibleCustomers.stream()
+                    .filter(kh -> !khachHangDaCo.contains(kh.getId()))
+                    .collect(Collectors.toList());
+
+            // Xử lý khách hàng đã có record cũ (hoàn điểm)
+            for (KhachHang khachHang : daTaoTruoc) {
+                doiPhieuThahDiem(phieuGiamGia, khachHang);
             }
 
-            for (KhachHang khachHang : customersToGift) {
-                KhachHangGiamGia existingRecord = khachHangGiamGiaRepository
-                        .findByIdPhieuGiamGiaAndIdKhachHangAndIsUser(phieuGiamGia, khachHang, false);
+            // ✅ Build toàn bộ records mới rồi saveAll 1 lần
+            final int finalTrangThai = trangThaiKhachHangGiamGia;
+            List<KhachHangGiamGia> newRecords = chuaCo.stream()
+                    .map(khachHang -> {
+                        KhachHangGiamGia khachHangGiamGia = new KhachHangGiamGia();
+                        khachHangGiamGia.setIdPhieuGiamGia(phieuGiamGia);
+                        khachHangGiamGia.setIdKhachHang(khachHang);
+                        khachHangGiamGia.setIsUser(false);
+                        khachHangGiamGia.setNgayCap(LocalDate.now());
+                        khachHangGiamGia.setTrangThai(finalTrangThai);
+                        return khachHangGiamGia;
+                    })
+                    .collect(Collectors.toList());
 
-                if (existingRecord != null) {
-                    doiPhieuThahDiem (phieuGiamGia, khachHang);
-                } else {
-                    taoKhachHangGiamGia(phieuGiamGia, khachHang, trangThaiKhachHangGiamGia);
-                }
-                sendGiftNotification(khachHang, phieuGiamGia, false);
+            // ✅ saveAll thay vì N lần save() riêng lẻ
+            if (!newRecords.isEmpty()) {
+                khachHangGiamGiaRepository.saveAll(newRecords);
             }
+
+            // Gửi email (async, không block)
+            eligibleCustomers.forEach(kh -> sendGiftNotification(kh, phieuGiamGia, false));
 
             result.put("code", 1);
             result.put("message", String.format("Đã tặng phiếu giảm giá %s cho %d khách hàng %s thành công",
-                    phieuGiamGia.getMaGiamGia(), customersToGift.size(), type.equalsIgnoreCase("BIRTHDAY") ? "sinh nhật" : "mới"));
+                    phieuGiamGia.getMaGiamGia(), eligibleCustomers.size(), type.equalsIgnoreCase("BIRTHDAY") ? "sinh nhật" : "mới"));
 
         return result;
     }

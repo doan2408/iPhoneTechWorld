@@ -17,6 +17,7 @@ const adminRoutes: RouteRecordRaw[] = [
     children: [
       { path: "statistical", component: () => import("@/views/Admin/ThongKe/ThongKeAdmin.vue") , meta: {Title : "Statisticial"}},
       { path: "bill", component: () => import("@/views/Admin/HoaDon/HoaDonAdmin.vue") },
+      { path: "banner", component: () => import("@/views/Admin/Banner/BannerAdmin.vue"), meta: { Title: "Quản lý Banner" } },
       // { path: "shipping", component: () => import("@/views/Admin/GiaoHang/GiaoHangAdmin.vue") },
       { path: "danhGiaSanPham", component: () => import("@/views/Admin/DanhGiaSanPham/DanhGiaSanPham.vue") },
       { path: "dieuKhoan", component: () => import("@/views/Admin/HoaDon/DieuKhoan.vue"), meta: {Title : "Điều khoản"}},

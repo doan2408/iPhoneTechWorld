@@ -14,9 +14,11 @@ import org.example.websitetechworld.Enum.KhuyenMai.TrangThaiKhuyenMai;
 import org.example.websitetechworld.Enum.PhieuGiamGia.TrangThaiPGG;
 import org.example.websitetechworld.Events.KhuyenMaiUpdatedEvent;
 import org.example.websitetechworld.Repository.*;
+import org.example.websitetechworld.util.BatchUtils;
 import org.modelmapper.ModelMapper;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
@@ -48,8 +50,34 @@ public class KhuyenMaiAdminService {
         LocalDateTime startDateTime = ngayBatDau != null ? ngayBatDau.atStartOfDay() : null;
         LocalDateTime endDateTime = ngayKetThuc != null ? ngayKetThuc.atTime(23, 59, 59, 999_999_999) : null;
 
-        Page<KhuyenMai> khuyenMais = khuyenMaiRepository.findAll(search, trangThai, startDateTime, endDateTime, pageable);
-        return khuyenMais.map(this::mapToKhuyenMaiResponse);
+        Page<KhuyenMai> khuyenMaisPage = khuyenMaiRepository.findAll(search, trangThai, startDateTime, endDateTime, pageable);
+        List<KhuyenMai> khuyenMais = khuyenMaisPage.getContent();
+
+        // ✅ Batch fetch: 1 query lấy toàn bộ KhuyenMaiSanPhamChiTiet của cả page
+        //    thay vì N queries (mỗi KhuyenMai 1 query trong mapToKhuyenMaiResponse cũ)
+        List<Integer> khuyenMaiIds = khuyenMais.stream()
+                .map(KhuyenMai::getId)
+                .collect(Collectors.toList());
+
+        Map<Integer, List<Integer>> spctIdsByKhuyenMaiId = BatchUtils.batchFetchGrouped(
+                khuyenMaiIds,
+                batch -> khuyenMaiSanPhamChiTietRepo.findByIdKhuyenMai_IdIn(batch),
+                kmSpct -> kmSpct.getIdKhuyenMai().getId(),
+                kmSpct -> kmSpct.getIdSanPhamChiTiet().getId()
+        );
+
+        // Map response dùng pre-fetched data – không còn N queries
+        List<KhuyenMaiAdminResponse> responses = khuyenMais.stream()
+                .map(km -> {
+                    KhuyenMaiAdminResponse response = modelMapper.map(km, KhuyenMaiAdminResponse.class);
+                    response.setIdSanPhamChiTietList(
+                            spctIdsByKhuyenMaiId.getOrDefault(km.getId(), Collections.emptyList())
+                    );
+                    return response;
+                })
+                .collect(Collectors.toList());
+
+        return new PageImpl<>(responses, pageable, khuyenMaisPage.getTotalElements());
     }
 
     public KhuyenMaiAdminResponse getKhuyenMaiById(Integer id) {
@@ -121,8 +149,36 @@ public class KhuyenMaiAdminService {
             default -> sanPhamRepository.findByMaSanPhamContainingIgnoreCaseOrTenSanPhamContainingIgnoreCase(timKiem, timKiem);
         };
 
+        if (sanPhams.isEmpty()) return Collections.emptyList();
+
+        // ✅ Batch fetch: lấy toàn bộ SanPhamChiTiet qua IN clause 1 lần
+        //    thay vì N queries (1 query per sanPham trong mapToSanPhamResponse cũ)
+        List<Integer> sanPhamIds = sanPhams.stream()
+                .map(SanPham::getId)
+                .collect(Collectors.toList());
+
+        // Group: sanPhamId -> List<SanPhamChiTiet>
+        Map<Integer, List<SanPhamChiTiet>> spctBySanPhamId = BatchUtils.batchFetchGrouped(
+                sanPhamIds,
+                batch -> sanPhamChiTietRepository.findBySanPhamIds(batch),
+                spct -> spct.getIdSanPham().getId()
+        );
+
         return sanPhams.stream()
-                .map(this::mapToSanPhamResponse)
+                .map(sanPham -> {
+                    SanPhamAdminResponse response = new SanPhamAdminResponse();
+                    response.setId(sanPham.getId());
+                    response.setMaSanPham(sanPham.getMaSanPham());
+                    response.setTenSanPham(sanPham.getTenSanPham());
+                    // Dùng pre-fetched data thay vì query lại DB
+                    List<SanPhamChiTiet> spcts = spctBySanPhamId.getOrDefault(sanPham.getId(), Collections.emptyList());
+                    response.setSanPhamChiTiets(
+                            spcts.stream()
+                                    .map(this::mapToSanPhamChiTietResponse)
+                                    .collect(Collectors.toSet())
+                    );
+                    return response;
+                })
                 .collect(Collectors.toList());
     }
 
@@ -167,23 +223,57 @@ public class KhuyenMaiAdminService {
     private void updateKhuyenMaiSanPhamChiTiet(KhuyenMai khuyenMai, List<Integer> spctIds) {
 
         List<KhuyenMaiSanPhamChiTiet> sanPhamChiTietsCu = khuyenMaiSanPhamChiTietRepo.findByIdKhuyenMai_Id(khuyenMai.getId());
-        sanPhamChiTietsCu.stream()
-                .filter(kmSpct -> !spctIds.contains(kmSpct.getIdSanPhamChiTiet().getId()))
-                .forEach(khuyenMaiSanPhamChiTietRepo::delete);
 
-        spctIds.stream()
-                .filter(idSpct -> sanPhamChiTietsCu.stream()
-                        .noneMatch(old -> old.getIdSanPhamChiTiet().getId().equals(idSpct)))
-                .forEach(idSpct -> {
-                    SanPhamChiTiet spct = sanPhamChiTietRepository.findById(idSpct)
-                            .orElseThrow(() -> new IllegalArgumentException("Sản phẩm chi tiết không tồn tại: " + idSpct));
-                    KhuyenMaiSanPhamChiTiet kmSpct = new KhuyenMaiSanPhamChiTiet();
-                    kmSpct.setIdKhuyenMai(khuyenMai);
-                    kmSpct.setIdSanPhamChiTiet(spct);
-                    khuyenMaiSanPhamChiTietRepo.save(kmSpct);
-                });
+        // ✅ Collect IDs hiện có để check nhanh O(1)
+        Set<Integer> existingSpctIds = sanPhamChiTietsCu.stream()
+                .map(kmSpct -> kmSpct.getIdSanPhamChiTiet().getId())
+                .collect(Collectors.toSet());
+
+        // ✅ deleteAll thay vì delete từng cái (N queries → 1 query)
+        List<KhuyenMaiSanPhamChiTiet> canXoa = sanPhamChiTietsCu.stream()
+                .filter(kmSpct -> !spctIds.contains(kmSpct.getIdSanPhamChiTiet().getId()))
+                .collect(Collectors.toList());
+        if (!canXoa.isEmpty()) {
+            khuyenMaiSanPhamChiTietRepo.deleteAll(canXoa);
+        }
+
+        // ✅ Batch fetch toàn bộ SPCT cần thêm bằng 1 query IN
+        List<Integer> idsCanThem = spctIds.stream()
+                .filter(idSpct -> !existingSpctIds.contains(idSpct))
+                .collect(Collectors.toList());
+
+        if (!idsCanThem.isEmpty()) {
+            // Batch fetch: partition tự động nếu > 500 IDs
+            Map<Integer, SanPhamChiTiet> spctMap = BatchUtils.batchFetchAsMap(
+                    idsCanThem,
+                    batch -> sanPhamChiTietRepository.findAllById(batch),
+                    SanPhamChiTiet::getId
+            );
+
+            // Build toàn bộ records cần insert rồi saveAll 1 lần
+            List<KhuyenMaiSanPhamChiTiet> canThem = idsCanThem.stream()
+                    .map(idSpct -> {
+                        SanPhamChiTiet spct = spctMap.get(idSpct);
+                        if (spct == null) {
+                            throw new IllegalArgumentException("Sản phẩm chi tiết không tồn tại: " + idSpct);
+                        }
+                        KhuyenMaiSanPhamChiTiet kmSpct = new KhuyenMaiSanPhamChiTiet();
+                        kmSpct.setIdKhuyenMai(khuyenMai);
+                        kmSpct.setIdSanPhamChiTiet(spct);
+                        return kmSpct;
+                    })
+                    .collect(Collectors.toList());
+
+            // ✅ saveAll thay vì N lần save() riêng lẻ
+            khuyenMaiSanPhamChiTietRepo.saveAll(canThem);
+        }
     }
 
+    /**
+     * Map KhuyenMai sang response.
+     * ⚠️ Phương thức này vẫn gọi DB – chỉ dùng cho getById/create/update (single entity).
+     * Khi map theo page (getAllKhuyenMai), hãy dùng batch fetch ngoài vòng lặp.
+     */
     private KhuyenMaiAdminResponse mapToKhuyenMaiResponse(KhuyenMai khuyenMai) {
         KhuyenMaiAdminResponse response = modelMapper.map(khuyenMai, KhuyenMaiAdminResponse.class);
         response.setIdSanPhamChiTietList(khuyenMaiSanPhamChiTietRepo.findByIdKhuyenMai_Id(khuyenMai.getId())
@@ -233,7 +323,9 @@ public class KhuyenMaiAdminService {
 
     @Transactional
     public void capNhatTrangThaiKhuyenMai (LocalDateTime hienTai) {
-        List<KhuyenMai> danhSachKhuyenMai = khuyenMaiRepository.findAllByTrangThaiIn(List.of(TrangThaiKhuyenMai.NOT_STARTED, TrangThaiKhuyenMai.ACTIVE));
+        List<KhuyenMai> danhSachKhuyenMai = khuyenMaiRepository.findAllByTrangThaiIn(
+                List.of(TrangThaiKhuyenMai.NOT_STARTED, TrangThaiKhuyenMai.ACTIVE));
+        // ✅ Lọc và update trạng thái chỉ cho những record cần thay đổi
         List<KhuyenMai> khuyenMaiCanCapNhat = danhSachKhuyenMai.stream()
                 .filter(km -> {
                     TrangThaiKhuyenMai trangThaiMoi = xacDinhTrangThaiKhuyenMai(km, hienTai);
@@ -243,7 +335,8 @@ public class KhuyenMaiAdminService {
                     }
                     return false;
                 })
-                .toList();
+                .collect(Collectors.toList());
+        // ✅ saveAll 1 lần thay vì save() N lần trong loop
         if (!khuyenMaiCanCapNhat.isEmpty()) {
             khuyenMaiRepository.saveAll(khuyenMaiCanCapNhat);
         }

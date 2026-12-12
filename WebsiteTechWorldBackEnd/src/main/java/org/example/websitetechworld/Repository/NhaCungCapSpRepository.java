@@ -28,6 +28,9 @@ public interface NhaCungCapSpRepository extends JpaRepository<NhaCungCapSp, Inte
     // Method để tìm tất cả quan hệ theo SanPham ID
     List<NhaCungCapSp> findBySanPham_Id(Integer sanPhamId);
 
+    @Query("SELECT nccSp FROM NhaCungCapSp nccSp JOIN FETCH nccSp.nhaCungCap WHERE nccSp.sanPham.id IN :spIds")
+    List<NhaCungCapSp> findBySanPham_IdIn(@Param("spIds") java.util.Collection<Integer> spIds);
+
     // Method để kiểm tra tồn tại quan hệ
     boolean existsByNhaCungCapAndSanPham(NhaCungCap nhaCungCap, SanPham sanPham);
 

@@ -467,13 +467,25 @@ const applyDiscount = (discount) => {
             giam.value = selectedDiscount.value?.giaTriGiamGiaToiDa
         }
     } else if (selectedDiscount.value?.giaTriGiamGia) {
-        giam.value = selectedDiscount.value.giaTriGiamGia;
-    } 
+    let discountAmount = 0;
+    const subtotal = calculateSubtotal.value || 0;
 
-    const giamGia = { code: discount.maGiamGia, discount: giam.value }
-    calculateTotal.value = calculateTotal.value - giamGia
-    appliedVoucher.value = giamGia
+    if (discount.loaiGiamGia === 'Phần trăm') {
+        discountAmount = (subtotal * Number(discount.giaTriGiamGia || 0)) / 100;
+        if (discount.giaTriGiamGiaToiDa && discountAmount > Number(discount.giaTriGiamGiaToiDa)) {
+            discountAmount = Number(discount.giaTriGiamGiaToiDa);
+        }
+    } else if (discount.giaTriGiamGia) {
+        discountAmount = Number(discount.giaTriGiamGia);
+    }
+
+    giam.value = discountAmount;
+    const giamGia = { code: discount.maGiamGia, discount: discountAmount };
+    appliedVoucher.value = giamGia;
+    voucherCode.value = discount.maGiamGia;
+    modalVoucherCode.value = discount.maGiamGia;
     isVoucherModalOpen.value = false;
+    ElMessage.success(`Áp dụng mã ${discount.maGiamGia} thành công!`);
 };
 
 const handleApplyVoucherInModal = () => {
@@ -481,21 +493,35 @@ const handleApplyVoucherInModal = () => {
     modalAppliedVoucher.value = { code: '', discount: 0 };
 
     const code = modalVoucherCode.value.trim().toUpperCase();
+    if (!code) {
+        modalVoucherError.value = 'Vui lòng nhập mã giảm giá.';
+        return;
+    }
 
+    // 1. Kiểm tra trong danh sách voucher đã load
+    const matched = discounts.value?.find(d => d.maGiamGia?.trim().toUpperCase() === code);
+    if (matched) {
+        applyDiscount(matched);
+        return;
+    }
+
+    // 2. Fallback cho mã tĩnh
     if (code === 'FREESHIP') {
-        modalAppliedVoucher.value = { code: 'FREESHIP', discount: getShippingCost.value };
-        alert('Mã giảm giá FREESHIP đã được áp dụng! Miễn phí vận chuyển.');
+        const discountAmount = getShippingCost.value || 0;
+        modalAppliedVoucher.value = { code: 'FREESHIP', discount: discountAmount };
+        appliedVoucher.value = { ...modalAppliedVoucher.value };
+        voucherCode.value = code;
+        isVoucherModalOpen.value = false;
+        ElMessage.success('Mã giảm giá FREESHIP đã được áp dụng! Miễn phí vận chuyển.');
     } else if (code === 'SALE50') {
         modalAppliedVoucher.value = { code: 'SALE50', discount: 50000 };
-        alert('Mã giảm giá SALE50 đã được áp dụng! Giảm 50.000₫.');
-    } else if (code) {
-        modalVoucherError.value = 'Mã giảm giá không hợp lệ.';
+        appliedVoucher.value = { ...modalAppliedVoucher.value };
+        voucherCode.value = code;
+        isVoucherModalOpen.value = false;
+        ElMessage.success('Mã giảm giá SALE50 đã được áp dụng! Giảm 50.000₫.');
     } else {
-        modalVoucherError.value = 'Vui lòng nhập mã giảm giá.';
+        modalVoucherError.value = 'Mã giảm giá không hợp lệ hoặc chưa đủ điều kiện áp dụng.';
     }
-    // Update the main form's applied voucher state
-    appliedVoucher.value = { ...modalAppliedVoucher.value };
-    voucherCode.value = modalVoucherCode.value; // Keep main form's input synced
 };
 
 const phiShipTieuChuan = ref(0);

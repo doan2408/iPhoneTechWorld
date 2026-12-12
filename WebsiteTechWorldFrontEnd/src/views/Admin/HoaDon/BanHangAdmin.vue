@@ -2096,14 +2096,15 @@ let statusUpdateInterval = null;
 
 const getNextUpdateDelay = async () => {
     try {
-        const response = await nextDelay()
-        const delay = Math.max(1000, response.delay || 60_000);
-        console.log('1', delay)
-        return delay;
+        const response = await nextDelay();
+        let delay = response.delay || 60_000;
+        if (delay > 2147483647 || delay <= 0 || delay > 60_000) {
+            delay = 60_000;
+        }
+        return Math.max(5000, delay);
     } catch (error) {
         if (error.name !== 'AbortError') {
             console.error('Không thể lấy thời gian cập nhật:', error);
-            toast.error('Không thể lấy thời gian cập nhật');
         }
         return 60_000;
     }

@@ -12,14 +12,24 @@ import java.util.Date;
 import java.util.List;
 import java.util.Map;
 
+/**
+ * Native query da duoc chuyen tu T-SQL (SQL Server) sang Oracle.
+ *
+ * Luu y khi sua cac cau query trong file nay:
+ *  - Oracle tra ve ten cot VIET HOA. Frontend doc key snake_case chu thuong,
+ *    nen moi cot trong cac query tra ve Map<String,Object> deu phai co alias
+ *    dat trong dau nhay kep, vi du: AS "tong_doanh_thu".
+ *  - TOP n  ->  FETCH FIRST n ROWS ONLY (dat sau ORDER BY).
+ *  - ISNULL -> NVL, GETDATE() -> SYSDATE, FORMAT(d,'yyyy-MM') -> TO_CHAR(d,'YYYY-MM').
+ */
 @Repository
 public interface ThongKeRepository extends JpaRepository<HoaDon, Integer> {
 
     @Query(value = """
-            SELECT ISNULL(SUM(tong_tien), 0) 
-            FROM hoa_don 
-            WHERE ngay_thanh_toan >= :startDate 
-              AND ngay_thanh_toan <= DATEADD(millisecond, -3, DATEADD(day, 1, :endDate))
+            SELECT NVL(SUM(tong_tien), 0)
+            FROM hoa_don
+            WHERE ngay_thanh_toan >= TO_DATE(:startDate, 'YYYY-MM-DD')
+              AND ngay_thanh_toan <  TO_DATE(:endDate, 'YYYY-MM-DD') + 1
               AND trang_thai_thanh_toan = 'COMPLETED'
             """, nativeQuery = true)
     BigDecimal doanhThuTheoKhoang(
@@ -28,10 +38,10 @@ public interface ThongKeRepository extends JpaRepository<HoaDon, Integer> {
     );
 
     @Query(value = """
-            SELECT COUNT(*) 
-            FROM hoa_don 
-            WHERE ngay_thanh_toan >= :startDate 
-              AND ngay_thanh_toan <= DATEADD(millisecond, -3, DATEADD(day, 1, :endDate))
+            SELECT COUNT(*)
+            FROM hoa_don
+            WHERE ngay_thanh_toan >= TO_DATE(:startDate, 'YYYY-MM-DD')
+              AND ngay_thanh_toan <  TO_DATE(:endDate, 'YYYY-MM-DD') + 1
               AND trang_thai_thanh_toan = 'COMPLETED'
             """, nativeQuery = true)
     Integer soDonHangTheoKhoang(
@@ -40,11 +50,11 @@ public interface ThongKeRepository extends JpaRepository<HoaDon, Integer> {
     );
 
     @Query(value = """
-            SELECT ISNULL(SUM(cthd.so_luong), 0)
+            SELECT NVL(SUM(cthd.so_luong), 0)
             FROM chi_tiet_hoa_don cthd
             JOIN hoa_don hd ON cthd.id_hoa_don = hd.id_hoa_don
-            WHERE hd.ngay_thanh_toan >= :startDate 
-              AND hd.ngay_thanh_toan <= DATEADD(millisecond, -3, DATEADD(day, 1, :endDate))
+            WHERE hd.ngay_thanh_toan >= TO_DATE(:startDate, 'YYYY-MM-DD')
+              AND hd.ngay_thanh_toan <  TO_DATE(:endDate, 'YYYY-MM-DD') + 1
               AND hd.trang_thai_thanh_toan = 'COMPLETED'
             """, nativeQuery = true)
     Integer soSanPhamTheoKhoang(
@@ -56,33 +66,35 @@ public interface ThongKeRepository extends JpaRepository<HoaDon, Integer> {
     Integer tongSoKhachHang();
 
     @Query(value = """
-            SELECT TOP 3 
-                sp.ten_san_pham, 
-                SUM(cthd.so_luong) AS tong_so_luong_ban
+            SELECT
+                sp.ten_san_pham        AS "ten_san_pham",
+                SUM(cthd.so_luong)     AS "tong_so_luong_ban"
             FROM chi_tiet_hoa_don cthd
             JOIN hoa_don hd ON cthd.id_hoa_don = hd.id_hoa_don
             JOIN san_pham_chi_tiet spct ON cthd.id_san_pham_chi_tiet = spct.id_san_pham_chi_tiet
             JOIN san_pham sp ON spct.id_san_pham = sp.id_san_pham
             WHERE hd.trang_thai_thanh_toan = 'COMPLETED'
             GROUP BY sp.ma_san_pham, sp.ten_san_pham
-            ORDER BY tong_so_luong_ban DESC
+            ORDER BY SUM(cthd.so_luong) DESC
+            FETCH FIRST 3 ROWS ONLY
             """, nativeQuery = true)
     List<Map<String, Object>> sanPhamBanChay();
 
-    // FIXED: Sửa cấu trúc WHERE clause
     @Query(value = """
-            SELECT TOP 3 
-                sp.ten_san_pham, 
-                SUM(cthd.so_luong) AS tong_so_luong_ban,
-                SUM(cthd.so_luong * cthd.don_gia) AS tong_doanh_thu
+            SELECT
+                sp.ten_san_pham                      AS "ten_san_pham",
+                SUM(cthd.so_luong)                   AS "tong_so_luong_ban",
+                SUM(cthd.so_luong * cthd.don_gia)    AS "tong_doanh_thu"
             FROM chi_tiet_hoa_don cthd
             JOIN hoa_don hd ON cthd.id_hoa_don = hd.id_hoa_don
             JOIN san_pham_chi_tiet spct ON cthd.id_san_pham_chi_tiet = spct.id_san_pham_chi_tiet
             JOIN san_pham sp ON spct.id_san_pham = sp.id_san_pham
-            WHERE hd.ngay_tao_hoa_don BETWEEN :startDate AND :endDate
+            WHERE hd.ngay_tao_hoa_don >= :startDate
+              AND hd.ngay_tao_hoa_don <  :endDate + 1
               AND hd.trang_thai_thanh_toan = 'COMPLETED'
             GROUP BY sp.ma_san_pham, sp.ten_san_pham
-            ORDER BY tong_so_luong_ban DESC
+            ORDER BY SUM(cthd.so_luong) DESC
+            FETCH FIRST 3 ROWS ONLY
             """, nativeQuery = true)
     List<Map<String, Object>> sanPhamBanChayTheoNgay(
             @Param("startDate") LocalDate startDate,
@@ -90,136 +102,124 @@ public interface ThongKeRepository extends JpaRepository<HoaDon, Integer> {
     );
 
     @Query(value = """
-            SELECT TOP 5 
-                hd.ma_hoa_don, 
-                kh.ten_khach_hang, 
-                hd.ngay_tao_hoa_don, 
-                hd.tong_tien, 
-                hd.trang_thai_thanh_toan
+            SELECT
+                hd.ma_hoa_don               AS "ma_hoa_don",
+                kh.ten_khach_hang           AS "ten_khach_hang",
+                hd.ngay_tao_hoa_don         AS "ngay_tao_hoa_don",
+                hd.tong_tien                AS "tong_tien",
+                hd.trang_thai_thanh_toan    AS "trang_thai_thanh_toan"
             FROM hoa_don hd
             LEFT JOIN khach_hang kh ON hd.id_khach_hang = kh.id_khach_hang
             ORDER BY hd.ngay_tao_hoa_don DESC
+            FETCH FIRST 5 ROWS ONLY
             """, nativeQuery = true)
     List<Map<String, Object>> donHangMoiNhat();
 
+    /** Doanh thu tung ngay trong thang hien tai (ngay khong co don van tra ve 0). */
     @Query(value = """
-                WITH Ngay AS (
-                    SELECT DATEFROMPARTS(YEAR(GETDATE()), MONTH(GETDATE()), 1) AS start_date
-                    UNION ALL
-                    SELECT DATEADD(DAY, 1, start_date)
-                    FROM Ngay
-                    WHERE start_date < EOMONTH(GETDATE())
-                )
-                SELECT 
-                    start_date,
-                    ISNULL(SUM(hd.tong_tien), 0) AS tong_doanh_thu
-                FROM Ngay
-                LEFT JOIN hoa_don hd ON CAST(hd.ngay_tao_hoa_don AS DATE) = start_date
-                    AND hd.trang_thai_thanh_toan = 'COMPLETED'
-                GROUP BY Ngay.start_date
-                ORDER BY Ngay.start_date
-                OPTION (MAXRECURSION 100)
+            WITH ngay AS (
+                SELECT TRUNC(SYSDATE, 'MM') + (LEVEL - 1) start_date
+                FROM dual
+                CONNECT BY LEVEL <= TO_NUMBER(TO_CHAR(LAST_DAY(SYSDATE), 'DD'))
+            )
+            SELECT
+                n.start_date                AS "start_date",
+                NVL(SUM(hd.tong_tien), 0)   AS "tong_doanh_thu"
+            FROM ngay n
+            LEFT JOIN hoa_don hd
+                   ON TRUNC(hd.ngay_tao_hoa_don) = n.start_date
+                  AND hd.trang_thai_thanh_toan = 'COMPLETED'
+            GROUP BY n.start_date
+            ORDER BY n.start_date
             """, nativeQuery = true)
     List<Map<String, Object>> thongKeDoanhThuTheoNgay();
 
+    /** Doanh thu tung thang tu thang 1 den thang hien tai. */
     @Query(value = """
-            WITH Thang AS (
-                SELECT CAST(DATEFROMPARTS(YEAR(GETDATE()), 1, 1) AS DATE) AS dau_thang
-                UNION ALL
-                SELECT DATEADD(MONTH, 1, dau_thang)
-                FROM Thang
-                WHERE MONTH(dau_thang) < MONTH(GETDATE())
+            WITH thang AS (
+                SELECT ADD_MONTHS(TRUNC(SYSDATE, 'YYYY'), LEVEL - 1) dau_thang
+                FROM dual
+                CONNECT BY LEVEL <= TO_NUMBER(TO_CHAR(SYSDATE, 'MM'))
             )
-            SELECT 
-                FORMAT(dau_thang, 'yyyy-MM') AS thang,
-                ISNULL(SUM(hd.tong_tien), 0) AS tong_doanh_thu
-            FROM Thang
-            LEFT JOIN hoa_don hd 
-                ON YEAR(hd.ngay_tao_hoa_don) = YEAR(GETDATE())
-               AND MONTH(hd.ngay_tao_hoa_don) = MONTH(dau_thang)
-               AND hd.trang_thai_thanh_toan = 'COMPLETED'
-            GROUP BY FORMAT(dau_thang, 'yyyy-MM')
-            ORDER BY thang
-            OPTION (MAXRECURSION 100)
+            SELECT
+                TO_CHAR(t.dau_thang, 'YYYY-MM')   AS "thang",
+                NVL(SUM(hd.tong_tien), 0)         AS "tong_doanh_thu"
+            FROM thang t
+            LEFT JOIN hoa_don hd
+                   ON TRUNC(hd.ngay_tao_hoa_don, 'MM') = t.dau_thang
+                  AND hd.trang_thai_thanh_toan = 'COMPLETED'
+            GROUP BY TO_CHAR(t.dau_thang, 'YYYY-MM')
+            ORDER BY 1
             """, nativeQuery = true)
     List<Map<String, Object>> thongKeDoanhThuTheoThang();
 
+    /** So don bi huy / tra / that bai tung thang tu thang 1 den thang hien tai. */
     @Query(value = """
-            WITH Thang AS (
-                SELECT CAST(DATEFROMPARTS(YEAR(GETDATE()), 1, 1) AS DATE) AS dau_thang
-                UNION ALL
-                SELECT DATEADD(MONTH, 1, dau_thang)
-                FROM Thang
-                WHERE MONTH(dau_thang) < MONTH(GETDATE())
+            WITH thang AS (
+                SELECT ADD_MONTHS(TRUNC(SYSDATE, 'YYYY'), LEVEL - 1) dau_thang
+                FROM dual
+                CONNECT BY LEVEL <= TO_NUMBER(TO_CHAR(SYSDATE, 'MM'))
             )
-            SELECT 
-                FORMAT(dau_thang, 'yyyy-MM') AS thang,
-                ISNULL(COUNT(hd.id_hoa_don), 0) AS so_don_bi_huy
-            FROM Thang
-            LEFT JOIN hoa_don hd 
-                ON YEAR(hd.ngay_tao_hoa_don) = YEAR(GETDATE())
-               AND MONTH(hd.ngay_tao_hoa_don) = MONTH(dau_thang)
-               AND (
-               hd.trang_thai_don_hang = 'CANCELLED'
-               OR hd.trang_thai_don_hang = 'RETURNS'
-               OR hd.trang_thai_don_hang = 'FAILED'
-               )
-            GROUP BY FORMAT(dau_thang, 'yyyy-MM')
-            ORDER BY thang
-            OPTION (MAXRECURSION 100)
+            SELECT
+                TO_CHAR(t.dau_thang, 'YYYY-MM')   AS "thang",
+                COUNT(hd.id_hoa_don)              AS "so_don_bi_huy"
+            FROM thang t
+            LEFT JOIN hoa_don hd
+                   ON TRUNC(hd.ngay_tao_hoa_don, 'MM') = t.dau_thang
+                  AND hd.trang_thai_don_hang IN ('CANCELLED', 'RETURNS', 'FAILED')
+            GROUP BY TO_CHAR(t.dau_thang, 'YYYY-MM')
+            ORDER BY 1
             """, nativeQuery = true)
     List<Map<String, Object>> thongKeDonHuyTheoThang();
 
-    // FIXED: Thêm điều kiện lọc trạng thái
     @Query(value = """
-                SELECT 
-                    kh.ma_khach_hang,
-                    kh.ten_khach_hang,
-                    COUNT(hd.ma_hoa_don) AS so_lan_mua,
-                    SUM(hd.tong_tien) AS tong_doanh_thu
-                FROM hoa_don hd
-                JOIN khach_hang kh ON hd.id_khach_hang = kh.id_khach_hang
-                WHERE hd.trang_thai_thanh_toan = 'COMPLETED'
-                GROUP BY kh.ma_khach_hang, kh.ten_khach_hang
-                ORDER BY tong_doanh_thu DESC
+            SELECT
+                kh.ma_khach_hang        AS "ma_khach_hang",
+                kh.ten_khach_hang       AS "ten_khach_hang",
+                COUNT(hd.ma_hoa_don)    AS "so_lan_mua",
+                SUM(hd.tong_tien)       AS "tong_doanh_thu"
+            FROM hoa_don hd
+            JOIN khach_hang kh ON hd.id_khach_hang = kh.id_khach_hang
+            WHERE hd.trang_thai_thanh_toan = 'COMPLETED'
+            GROUP BY kh.ma_khach_hang, kh.ten_khach_hang
+            ORDER BY SUM(hd.tong_tien) DESC
             """, nativeQuery = true)
     List<Map<String, Object>> thongKeTheoKhachHang();
 
-    // FIXED: Thêm điều kiện lọc trạng thái
     @Query(value = """
-            SELECT TOP 5
-                kh.ma_khach_hang,
-                kh.ten_khach_hang,
-                SUM(hd.tong_tien) AS tong_doanh_thu
+            SELECT
+                kh.ma_khach_hang    AS "ma_khach_hang",
+                kh.ten_khach_hang   AS "ten_khach_hang",
+                SUM(hd.tong_tien)   AS "tong_doanh_thu"
             FROM hoa_don hd
             JOIN khach_hang kh ON hd.id_khach_hang = kh.id_khach_hang
             WHERE hd.trang_thai_thanh_toan = 'COMPLETED'
             GROUP BY kh.ma_khach_hang, kh.ten_khach_hang
-            ORDER BY tong_doanh_thu DESC
+            ORDER BY SUM(hd.tong_tien) DESC
+            FETCH FIRST 5 ROWS ONLY
             """, nativeQuery = true)
     List<Map<String, Object>> topKhachHangMuaNhieu();
 
-    // FIXED: Thêm điều kiện lọc trạng thái
     @Query(value = """
-            SELECT TOP 5
-                kh.ma_khach_hang,
-                kh.ten_khach_hang,
-                COUNT(hd.ma_hoa_don) AS so_lan_mua,
-                SUM(hd.tong_tien) AS tong_doanh_thu
+            SELECT
+                kh.ma_khach_hang        AS "ma_khach_hang",
+                kh.ten_khach_hang       AS "ten_khach_hang",
+                COUNT(hd.ma_hoa_don)    AS "so_lan_mua",
+                SUM(hd.tong_tien)       AS "tong_doanh_thu"
             FROM hoa_don hd
             JOIN khach_hang kh ON hd.id_khach_hang = kh.id_khach_hang
             WHERE hd.trang_thai_thanh_toan = 'COMPLETED'
             GROUP BY kh.ma_khach_hang, kh.ten_khach_hang
-            ORDER BY so_lan_mua DESC
+            ORDER BY COUNT(hd.ma_hoa_don) DESC
+            FETCH FIRST 5 ROWS ONLY
             """, nativeQuery = true)
     List<Map<String, Object>> khachHangTrungThanh();
 
-    // FIXED: Sử dụng bảng vi_diem thay vì cột không tồn tại
     @Query(value = """
-            SELECT 
-                kh.ma_khach_hang,
-                kh.ten_khach_hang,
-                vd.diem_kha_dung as tong_diem
+            SELECT
+                kh.ma_khach_hang    AS "ma_khach_hang",
+                kh.ten_khach_hang   AS "ten_khach_hang",
+                vd.diem_kha_dung    AS "tong_diem"
             FROM khach_hang kh
             JOIN vi_diem vd ON kh.id_khach_hang = vd.id_khach_hang
             WHERE vd.diem_kha_dung >= 1000
@@ -227,7 +227,6 @@ public interface ThongKeRepository extends JpaRepository<HoaDon, Integer> {
             """, nativeQuery = true)
     List<Map<String, Object>> khachHangHangCao();
 
-    // FIXED: Thêm điều kiện lọc trạng thái
     @Query(value = """
             SELECT COUNT(DISTINCT sp.id_san_pham)
             FROM chi_tiet_hoa_don cthd
@@ -239,30 +238,31 @@ public interface ThongKeRepository extends JpaRepository<HoaDon, Integer> {
             """, nativeQuery = true)
     long countSanPhamBanChay(Date startDate, Date endDate);
 
-    // FIXED: Sử dụng tổng số lượng từ chi tiết sản phẩm
     @Query(value = """
-            SELECT TOP 5
-                sp.ma_san_pham,
-                sp.ten_san_pham,
-                SUM(spct.so_luong) AS so_luong_ton_kho
+            SELECT
+                sp.ma_san_pham          AS "ma_san_pham",
+                sp.ten_san_pham         AS "ten_san_pham",
+                SUM(spct.so_luong)      AS "so_luong_ton_kho"
             FROM san_pham sp
             JOIN san_pham_chi_tiet spct ON sp.id_san_pham = spct.id_san_pham
             GROUP BY sp.ma_san_pham, sp.ten_san_pham
             HAVING SUM(spct.so_luong) >= 40
             ORDER BY SUM(spct.so_luong) DESC
+            FETCH FIRST 5 ROWS ONLY
             """, nativeQuery = true)
     List<Map<String, Object>> sanPhamTonKhoNhieu();
 
     @Query(value = """
-            SELECT TOP 5
-                sp.ma_san_pham,
-                sp.ten_san_pham,
-                SUM(spct.so_luong) AS tong_so_luong
+            SELECT
+                sp.ma_san_pham          AS "ma_san_pham",
+                sp.ten_san_pham         AS "ten_san_pham",
+                SUM(spct.so_luong)      AS "tong_so_luong"
             FROM san_pham sp
             JOIN san_pham_chi_tiet spct ON sp.id_san_pham = spct.id_san_pham
             GROUP BY sp.ma_san_pham, sp.ten_san_pham
             HAVING SUM(spct.so_luong) <= 10
-            ORDER BY tong_so_luong ASC
+            ORDER BY SUM(spct.so_luong) ASC
+            FETCH FIRST 5 ROWS ONLY
             """, nativeQuery = true)
     List<Map<String, Object>> sanPhamSapHetHang();
 

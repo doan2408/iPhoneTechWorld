@@ -3,520 +3,395 @@ import { ref, onMounted, computed } from "vue";
 import { useRouter, useRoute } from "vue-router";
 import LoginService from "@/Service/LoginService/Login.js";
 import { CartService } from "@/Service/ClientService/GioHang/CartService";
+import store from "@/Service/LoginService/Store.js";
 
-// Biến lưu trạng thái đăng nhập
 const isLoggedIn = ref<boolean>(false);
 const router = useRouter();
 const route = useRoute();
+const searchQuery = ref("");
+const isScrolled = ref(false);
 
-// Kiểm tra trạng thái đăng nhập khi trang được tải
 onMounted(async () => {
-  // Kiểm tra trạng thái đăng nhập từ localStorage trước
   const storedLoginStatus = localStorage.getItem("isLoggedIn");
-
   if (storedLoginStatus === "true") {
-    // Nếu có trong localStorage, cố gắng lấy thông tin người dùng
     try {
-      await LoginService.getCurrentUser(); // Lấy thông tin người dùng từ API
-      isLoggedIn.value = true; // Người dùng đã đăng nhập
+      await LoginService.getCurrentUser();
+      isLoggedIn.value = true;
     } catch (err) {
-      // Nếu có lỗi (người dùng đã đăng nhập nhưng phiên hết hạn chẳng hạn)
-      isLoggedIn.value = false; // Đánh dấu người dùng không đăng nhập
-      localStorage.removeItem("isLoggedIn"); // Xóa trạng thái đăng nhập không hợp lệ
+      isLoggedIn.value = false;
+      localStorage.removeItem("isLoggedIn");
     }
   } else {
-    // Nếu không có trạng thái đăng nhập trong localStorage
-    isLoggedIn.value = false; // Đánh dấu người dùng chưa đăng nhập
+    isLoggedIn.value = false;
   }
+
+  window.addEventListener("scroll", () => {
+    isScrolled.value = window.scrollY > 10;
+  });
 });
 
-// Xử lý đăng xuất
 const handleLogout = async () => {
   try {
-    await LoginService.logout(); // Gọi API đăng xuất
+    await LoginService.logout();
     isLoggedIn.value = false;
-    localStorage.removeItem("isLoggedIn"); // Xóa trạng thái đăng nhập khỏi localStorage
-    router.push("/login"); // Điều hướng về trang đăng nhập
+    store.commit("clearUser");
+    router.push("/login");
   } catch (err) {
     console.error("Lỗi đăng xuất:", err);
   }
 };
 
-// Kiểm tra trang login hiện tại
-const isLoginPage = computed(() => route.path === '/login')
+const isLoginPage = computed(() => route.path === '/login');
 
-// Kiểm tra trang hiện tại, nếu là /login thì không thêm redirect vào URL
 const getLoginLink = computed(() => {
-  // Nếu đang ở trang login, không cần thay đổi gì
-  if (isLoginPage.value) {
-    return null  // Không thêm redirect vào URL
-  }
-
-  // Nếu không phải trang login, thêm redirect vào URL
-  return `/login?redirect=${encodeURIComponent(route.fullPath)}`
-})
+  if (isLoginPage.value) return null;
+  return `/login?redirect=${encodeURIComponent(route.fullPath)}`;
+});
 
 const goToLogin = () => {
-  // Nếu không ở trang login, điều hướng đến trang login với redirect
   if (getLoginLink.value) {
-    router.push(getLoginLink.value)
+    router.push(getLoginLink.value);
   }
-}
+};
+
+const handleSearch = () => {
+  if (searchQuery.value.trim()) {
+    router.push(`/?q=${encodeURIComponent(searchQuery.value.trim())}`);
+  }
+};
+
+const categories = [
+  { label: "iPhone", path: "/?loai=1" },
+  { label: "Samsung", path: "/?loai=2" },
+  { label: "Laptop", path: "/?loai=3" },
+  { label: "iPad", path: "/?loai=4" },
+  { label: "Phụ kiện", path: "/?loai=5" },
+  { label: "Đồng hồ", path: "/?loai=6" },
+];
+
+const userInfo = computed(() => store.state.user);
 </script>
 
 <template>
-  <header class="client-header">
-    <div class="logo">
-      <router-link to="/">TechWorld</router-link>
-    </div>
-    <nav>
-      <ul>
-        <li>
-          <router-link to="/viewer"><i class="fa-solid fa-circle-dot"></i> Xem live stream</router-link>
-        </li>
-        <!-- <li><router-link to="/category"><i class="fa fa-box"></i> Danh mục</router-link></li> -->
-        <li><router-link to="/order-tracking-search"><i class="fa fa-file-alt"></i> Tra cứu đơn hàng</router-link></li>
-        <li>
-          <router-link to="/shopping-cart" class="cart-link">
-            <i class="fa fa-shopping-cart" style="margin-right: 5px;"></i>
-            <span class="badge">{{ CartService.cartCount }}</span>
-            Giỏ hàng
+  <header :class="['site-header', { scrolled: isScrolled }]">
+    <!-- Top Bar: Logo | Search | Actions -->
+    <div class="header-top">
+      <div class="header-container">
+        <!-- Logo -->
+        <div class="header-logo">
+          <router-link to="/" class="logo-link">
+            <span class="logo-text">TechWorld</span>
           </router-link>
-        </li>
+        </div>
 
+        <!-- Search Bar -->
+        <div class="header-search">
+          <div class="search-wrapper">
+            <i class="fa fa-search search-icon"></i>
+            <input
+              v-model="searchQuery"
+              type="text"
+              class="search-input"
+              placeholder="Tìm kiếm iPhone, Samsung, Laptop..."
+              @keydown.enter="handleSearch"
+            />
+          </div>
+        </div>
 
-        <!-- Chỉ hiển thị nút Đăng xuất nếu người dùng đã đăng nhập
-        <li v-if="isLoggedIn">
-          <a href="#" @click.prevent="handleLogout">Đăng xuất</a>
-        </li> -->
+        <!-- Right Actions -->
+        <div class="header-actions">
+          <!-- Order Tracking -->
+          <router-link to="/order-tracking-search" class="action-btn">
+            <i class="fa fa-file-alt"></i>
+            <span class="action-label">Tra cứu đơn</span>
+          </router-link>
 
-        <!-- Chỉ hiển thị nút Đăng nhập nếu người dùng chưa đăng nhập và không ở trang đăng nhập -->
-        <!-- <li v-if="isLoggedIn">
-          <a href="#" @click.prevent="handleLogout">Đăng nhập</a>
-        </li> -->
-        <li>
-          <a href="#" @click.prevent="goToLogin" :class="{ 'disabled-link': isLoginPage }" :disabled="isLoginPage">
-            Đăng nhập
-          </a>
-        </li>
-      </ul>
-    </nav>
+          <!-- Live Stream -->
+          <router-link to="/viewer" class="action-btn">
+            <i class="fa-solid fa-circle-dot live-dot"></i>
+            <span class="action-label">Live</span>
+          </router-link>
+
+          <!-- Cart -->
+          <router-link to="/shopping-cart" class="action-btn cart-btn">
+            <div class="cart-icon-wrap">
+              <i class="fa fa-shopping-cart"></i>
+              <span v-if="CartService.cartCount" class="cart-badge">{{ CartService.cartCount }}</span>
+            </div>
+            <span class="action-label">Giỏ hàng</span>
+          </router-link>
+
+          <!-- User -->
+          <div class="action-btn user-btn" v-if="!isLoggedIn" @click="goToLogin">
+            <i class="fa fa-user"></i>
+            <span class="action-label">Đăng nhập</span>
+          </div>
+          <div class="action-btn user-btn user-logged" v-else>
+            <i class="fa fa-user-circle"></i>
+            <span class="action-label">{{ userInfo?.fullName?.split(' ').pop() || 'Tài khoản' }}</span>
+            <!-- Dropdown -->
+            <div class="user-dropdown">
+              <div class="user-dropdown-inner">
+                <router-link to="/client/profile"><i class="fa fa-id-card"></i> Tài khoản</router-link>
+                <router-link to="/client/orders"><i class="fa fa-box"></i> Đơn hàng</router-link>
+                <a href="#" @click.prevent="handleLogout" class="logout-link"><i class="fa fa-sign-out-alt"></i> Đăng xuất</a>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Bottom Bar: Category Navigation -->
+    <div class="header-nav">
+      <div class="header-container">
+        <nav class="category-nav">
+          <router-link
+            v-for="cat in categories"
+            :key="cat.label"
+            :to="cat.path"
+            class="cat-link"
+          >
+            {{ cat.label }}
+          </router-link>
+          <router-link to="/compare-page" class="cat-link">So sánh</router-link>
+        </nav>
+      </div>
+    </div>
   </header>
 </template>
 
 <style scoped>
-/* === HEADER STYLES - Stable & Smooth Version === */
-.client-header {
-  background: linear-gradient(135deg, #1a2954 0%, #2274c7 50%, #1a405e 100%);
-  box-shadow: 0 4px 20px rgba(34, 116, 199, 0.3);
-  color: white;
-  padding: 12px 24px;
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  position: sticky;
+/* ==============================
+   SITE HEADER - Shopdunk / Apple Style
+   Dark header, 2 tầng chuyên nghiệp
+   ============================== */
+
+.site-header {
+  position: fixed;
   top: 0;
+  left: 0;
+  width: 100%;
   z-index: 1000;
-  backdrop-filter: blur(10px);
-  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+  transition: background 0.3s ease;
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", sans-serif;
 }
 
-/* Logo Styling */
-.client-header .logo {
+/* ---- TOP BAR ---- */
+.header-top {
+  background: #1d1d1f;
+  border-bottom: 1px solid rgba(255,255,255,0.08);
+}
+
+.header-container {
+  max-width: 1320px;
+  margin: 0 auto;
+  padding: 0 20px;
   display: flex;
   align-items: center;
-  z-index: 2;
+  gap: 16px;
+  height: 56px;
 }
 
-.client-header .logo a {
-  color: white;
-  font-size: 28px;
-  font-weight: 800;
-  text-decoration: none;
-  font-family: 'SF Pro Display', -apple-system, BlinkMacSystemFont, sans-serif;
-  letter-spacing: -0.5px;
-  text-shadow: 0 2px 4px rgba(0, 0, 0, 0.3);
-  transition: text-shadow 0.3s ease;
-}
+/* Logo */
+.header-logo { flex-shrink: 0; }
 
-.client-header .logo a:hover {
-  text-shadow: 0 4px 8px rgba(0, 0, 0, 0.4);
-}
+.logo-link { text-decoration: none; }
 
-/* Navigation Styling */
-nav {
-  z-index: 2;
-}
-
-nav ul {
-  list-style-type: none;
-  padding: 0;
-  margin: 0;
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-
-nav ul li {
-  position: relative;
-  /* Đảm bảo không có margin/padding gây lệch */
-  margin: 0;
-  padding: 0;
-}
-
-/* FIXED: Đồng nhất tất cả các nút */
-nav ul li a {
-  color: rgba(255, 255, 255, 0.95);
-  text-decoration: none;
-  font-size: 14px;
-  font-weight: 600;
-  padding: 10px 16px;
-  border-radius: 25px;
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  background: rgba(135, 206, 235, 0.15);
-  backdrop-filter: blur(10px);
-  border: 1px solid rgba(135, 206, 235, 0.3);
-  position: relative;
-  /* FIXED: Transition mượt mà, không có transform */
-  transition: all 0.25s ease-out;
-  /* FIXED: Đảm bảo không bị shift */
-  box-sizing: border-box;
-  white-space: nowrap;
-}
-
-/* FIXED: Hover effect đơn giản, không dùng transform */
-nav ul li a:hover {
-  background: rgba(135, 206, 235, 0.3);
-  border-color: rgba(135, 206, 235, 0.6);
-  color: white;
-  box-shadow: 0 4px 12px rgba(34, 116, 199, 0.4);
-  text-decoration: none;
-}
-
-/* FIXED: Icon styling nhất quán */
-nav ul li a i {
-  font-size: 14px;
-  opacity: 0.9;
-  flex-shrink: 0;
-  width: 16px;
-  text-align: center;
-}
-
-nav ul li a:hover i {
-  opacity: 1;
-}
-
-/* Cart Link Special Styling */
-.cart-link {
-  background: rgba(135, 206, 235, 0.2) !important;
-  border: 2px solid rgba(135, 206, 235, 0.4) !important;
-  position: relative;
-}
-
-.cart-link:hover {
-  background: rgba(135, 206, 235, 0.35) !important;
-  border-color: rgba(135, 206, 235, 0.7) !important;
-}
-
-/* FIXED: Badge positioning - Đơn giản và ổn định */
-.badge {
-  position: absolute;
-  top: -6px;
-  right: -6px;
-  background: linear-gradient(135deg, #dc3545, #c82333);
-  color: white;
-  font-size: 10px;
+.logo-text {
+  font-size: 22px;
   font-weight: 700;
-  padding: 2px 6px;
+  color: #f5f5f7;
+  letter-spacing: -0.5px;
+  font-family: 'SF Pro Display', -apple-system, sans-serif;
+}
+
+/* Search */
+.header-search { flex: 1; max-width: 560px; }
+
+.search-wrapper {
+  display: flex;
+  align-items: center;
+  background: rgba(255,255,255,0.1);
   border-radius: 10px;
-  min-width: 16px;
-  height: 16px;
+  padding: 8px 14px;
+  gap: 10px;
+  border: 1px solid rgba(255,255,255,0.08);
+  transition: all 0.2s;
+}
+
+.search-wrapper:focus-within {
+  background: rgba(255,255,255,0.15);
+  border-color: rgba(255,255,255,0.2);
+}
+
+.search-icon { color: rgba(255,255,255,0.4); font-size: 13px; }
+
+.search-input {
+  flex: 1;
+  background: transparent;
+  border: none;
+  outline: none;
+  color: #f5f5f7;
+  font-size: 14px;
+}
+
+.search-input::placeholder { color: rgba(255,255,255,0.35); }
+
+/* Actions */
+.header-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+  flex-shrink: 0;
+}
+
+.action-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  text-decoration: none;
+  color: rgba(255,255,255,0.75);
+  font-size: 10px;
+  cursor: pointer;
+  padding: 6px 12px;
+  border-radius: 8px;
+  transition: all 0.2s;
+  white-space: nowrap;
+  position: relative;
+}
+
+.action-btn i { font-size: 16px; }
+
+.action-label { font-size: 11px; font-weight: 400; }
+
+.action-btn:hover {
+  background: rgba(255,255,255,0.1);
+  color: #fff;
+}
+
+.live-dot { color: #ff453a; }
+
+/* Cart Badge */
+.cart-icon-wrap { position: relative; }
+
+.cart-badge {
+  position: absolute;
+  top: -7px;
+  right: -9px;
+  background: #ff453a;
+  color: white;
+  font-size: 9px;
+  font-weight: 700;
+  min-width: 15px;
+  height: 15px;
+  border-radius: 8px;
   display: flex;
   align-items: center;
   justify-content: center;
-  box-shadow: 0 2px 8px rgba(220, 53, 69, 0.4);
-  z-index: 10;
-  /* FIXED: Không có animation gây nháy */
-  pointer-events: none;
+  padding: 0 3px;
 }
 
 /* User Dropdown */
+.user-logged { position: relative; }
+
 .user-dropdown {
-  position: relative;
-  z-index: 5;
-}
-
-.user-dropdown > a {
-  background: rgba(135, 206, 235, 0.2) !important;
-  border: 2px solid rgba(135, 206, 235, 0.4) !important;
-  font-weight: 700 !important;
-  cursor: pointer;
-  max-width: 160px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.user-dropdown > a:hover {
-  background: rgba(135, 206, 235, 0.35) !important;
-  border-color: rgba(135, 206, 235, 0.7) !important;
-}
-
-/* Dropdown Menu - FIXED: Thêm lại display logic */
-.dropdown-menu {
+  display: none;
   position: absolute;
-  top: calc(100% + 8px);
+  top: 100%;       /* no gap — dropdown starts immediately below button */
   right: 0;
-  background: white;
-  min-width: 200px;
-  border-radius: 12px;
-  box-shadow: 
-    0 10px 40px rgba(0, 0, 0, 0.15),
-    0 4px 20px rgba(0, 0, 0, 0.1);
-  z-index: 9999;
-  overflow: hidden;
-  /* FIXED: Đảm bảo dropdown được hiển thị khi có class/state */
-  display: block;
-  opacity: 1;
-  transform: translateY(0);
+  padding-top: 8px; /* visual space via padding so hover connection is seamless */
+  background: transparent;
+  z-index: 999;
+  min-width: 180px;
 }
 
-.dropdown-menu::before {
+.user-dropdown::before {
+  /* Invisible bridge filling the padding gap to prevent mouseout */
   content: '';
   position: absolute;
-  top: -6px;
-  right: 24px;
-  width: 12px;
-  height: 12px;
-  background: white;
-  transform: rotate(45deg);
-  box-shadow: -1px -1px 2px rgba(0, 0, 0, 0.1);
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 8px;
+  background: transparent;
 }
 
-.dropdown-menu a {
+.user-dropdown-inner {
+  background: #2c2c2e;
+  border: 1px solid rgba(255,255,255,0.1);
+  border-radius: 12px;
+  overflow: hidden;
+  box-shadow: 0 8px 32px rgba(0,0,0,0.4);
+  min-width: 180px;
+}
+
+.user-logged:hover .user-dropdown { display: block; }
+
+.user-dropdown-inner a {
   display: flex;
   align-items: center;
-  gap: 12px;
-  padding: 12px 18px;
-  color: #2c3e50;
+  gap: 10px;
+  padding: 12px 16px;
+  font-size: 13px;
+  color: #f5f5f7;
   text-decoration: none;
-  font-weight: 500;
-  font-size: 14px;
-  border-bottom: 1px solid rgba(0, 0, 0, 0.06);
-  transition: all 0.2s ease;
+  transition: background 0.15s;
+  border-bottom: 1px solid rgba(255,255,255,0.06);
 }
 
-.dropdown-menu a:last-child {
-  border-bottom: none;
-  border-top: 1px solid rgba(0, 0, 0, 0.1);
-  color: #dc3545;
+.user-dropdown-inner a:hover { background: rgba(255,255,255,0.08); }
+.user-dropdown-inner .logout-link { color: #ff453a; border-bottom: none; }
+
+/* ---- BOTTOM NAV ---- */
+.header-nav {
+  background: #2c2c2e;
+  border-bottom: 1px solid rgba(255,255,255,0.06);
 }
 
-.dropdown-menu a:hover {
-  background: rgba(34, 116, 199, 0.08);
-  color: #2274c7;
+.header-nav .header-container {
+  height: 42px;
 }
 
-.dropdown-menu a:last-child:hover {
-  background: rgba(220, 53, 69, 0.08);
-  color: #dc3545;
-}
-
-.dropdown-menu a i {
-  width: 16px;
-  text-align: center;
-  opacity: 0.7;
-  font-size: 14px;
-  flex-shrink: 0;
-}
-
-.dropdown-menu a:hover i {
-  opacity: 1;
-}
-
-/* Loading State */
-.loading-state {
+.category-nav {
   display: flex;
   align-items: center;
-  padding: 10px 16px;
+  gap: 4px;
+  height: 100%;
 }
 
-.loading-state i {
-  color: rgba(255, 255, 255, 0.8);
-  font-size: 16px;
-  animation: spin 1s linear infinite;
+.cat-link {
+  text-decoration: none;
+  color: rgba(255,255,255,0.7);
+  font-size: 13px;
+  font-weight: 500;
+  padding: 6px 14px;
+  border-radius: 6px;
+  transition: all 0.2s;
+  white-space: nowrap;
 }
 
-@keyframes spin {
-  from { transform: rotate(0deg); }
-  to { transform: rotate(360deg); }
+.cat-link:hover {
+  color: #fff;
+  background: rgba(255,255,255,0.1);
 }
 
-/* Animation cho dropdown - FIXED */
-.fade-slide-enter-active,
-.fade-slide-leave-active {
-  transition: all 0.3s ease;
+.cat-link.router-link-active {
+  color: #fff;
+  background: rgba(255,255,255,0.12);
 }
 
-.fade-slide-enter-from,
-.fade-slide-leave-to {
-  opacity: 0;
-  transform: translateY(-10px);
-}
-
-.fade-slide-enter-to,
-.fade-slide-leave-from {
-  opacity: 1;
-  transform: translateY(0);
-}
-
-/* Disabled Link */
-.disabled-link {
-  opacity: 0.5;
-  cursor: not-allowed;
-  pointer-events: none;
-}
-
-/* Responsive Design */
-@media (max-width: 1024px) {
-  .client-header {
-    padding: 10px 20px;
-  }
-
-  nav ul {
-    gap: 10px;
-  }
-
-  nav ul li a {
-    padding: 8px 14px;
-    font-size: 13px;
-  }
-
-  .client-header .logo a {
-    font-size: 24px;
-  }
-}
-
+/* Responsive */
 @media (max-width: 768px) {
-  .client-header {
-    padding: 8px 16px;
-    flex-wrap: wrap;
-    gap: 12px;
-  }
-
-  .client-header .logo a {
-    font-size: 20px;
-  }
-
-  nav ul {
-    flex-wrap: wrap;
-    gap: 8px;
-  }
-
-  nav ul li a {
-    padding: 6px 10px;
-    font-size: 12px;
-  }
-
-  nav ul li a i {
-    font-size: 12px;
-  }
-
-  .dropdown-menu {
-    min-width: 180px;
-    right: -10px;
-  }
-
-  .dropdown-menu::before {
-    right: 30px;
-  }
-
-  .badge {
-    font-size: 9px;
-    padding: 2px 4px;
-    min-width: 14px;
-    height: 14px;
-    top: -5px;
-    right: -5px;
-  }
-}
-
-@media (max-width: 640px) {
-  .client-header {
-    flex-direction: column;
-    align-items: stretch;
-    padding: 12px 16px;
-  }
-
-  .client-header .logo {
-    justify-content: center;
-    margin-bottom: 8px;
-  }
-
-  nav ul {
-    justify-content: center;
-    flex-wrap: wrap;
-  }
-
-  nav ul li a {
-    padding: 8px 12px;
-    font-size: 13px;
-  }
-
-  .dropdown-menu {
-    right: 50%;
-    transform: translateX(50%);
-    min-width: 180px;
-  }
-
-  .dropdown-menu::before {
-    right: 50%;
-    transform: translateX(50%) rotate(45deg);
-  }
-}
-
-@media (max-width: 480px) {
-  nav ul li a {
-    padding: 6px 8px;
-    font-size: 11px;
-  }
-
-  /* Ẩn text trên mobile, chỉ hiển thị icon */
-  .cart-link span:not(.badge) {
-    display: none;
-  }
-
-  .badge {
-    font-size: 8px;
-    padding: 2px 4px;
-    min-width: 12px;
-    height: 12px;
-    top: -4px;
-    right: -4px;
-  }
-
-  .user-dropdown > a {
-    max-width: 100px;
-  }
-}
-
-/* Focus states cho accessibility */
-nav ul li a:focus {
-  outline: 2px solid rgba(135, 206, 235, 0.8);
-  outline-offset: 2px;
-}
-
-.dropdown-menu a:focus {
-  outline: 2px solid rgba(34, 116, 199, 0.6);
-  outline-offset: -2px;
-}
-
-/* Reduced motion support */
-@media (prefers-reduced-motion: reduce) {
-  * {
-    animation-duration: 0.01s !important;
-    transition-duration: 0.01s !important;
-  }
+  .header-container { height: 50px; gap: 10px; }
+  .action-label { display: none; }
+  .action-btn { padding: 6px 8px; }
+  .action-btn i { font-size: 18px; }
+  .search-wrapper { padding: 7px 12px; }
+  .logo-text { font-size: 18px; }
+  .header-nav .header-container { height: auto; padding: 6px 20px; overflow-x: auto; }
+  .category-nav { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 4px; gap: 2px; }
 }
 </style>

@@ -10,6 +10,7 @@ import org.example.websitetechworld.Dto.Response.AdminResponse.SanPhamAdminRespo
 import org.example.websitetechworld.Entity.*;
 import org.example.websitetechworld.Enum.SanPham.TrangThaiSanPhamModel;
 import org.example.websitetechworld.Repository.*;
+import org.example.websitetechworld.util.BatchUtils;
 import org.example.websitetechworld.exception.BusinessException;
 import org.example.websitetechworld.exception.NotFoundException;
 import org.springframework.data.domain.*;
@@ -99,6 +100,10 @@ public class ModelSanPhamService {
 
 
     private ModelSanPhamAdminResponse mapEntityToResponse(ModelSanPham entity) {
+        return mapEntityToResponseWithPreloadedCams(entity, null);
+    }
+
+    private ModelSanPhamAdminResponse mapEntityToResponseWithPreloadedCams(ModelSanPham entity, List<ModelCameraSau> preloadedCams) {
         ModelSanPhamAdminResponse response = new ModelSanPhamAdminResponse();
 
         if (entity != null) {
@@ -173,7 +178,8 @@ public class ModelSanPhamService {
             response.setCheDoChupCameraTruoc(cameraTruoc.getCheDoChup());
         }
 
-        List<CameraSauAdminResponse> camList = Optional.ofNullable(entity.getCameraSaus())
+        List<ModelCameraSau> rawCams = preloadedCams != null ? preloadedCams : entity.getCameraSaus();
+        List<CameraSauAdminResponse> camList = Optional.ofNullable(rawCams)
                 .orElse(Collections.emptyList())
                 .stream()
                 .map(modelCam -> {
@@ -219,8 +225,21 @@ public class ModelSanPhamService {
 
     public List<ModelSanPhamAdminResponse> getAllListModelSanPhamAdmin() {
         List<ModelSanPham> list = modelSanPhamRepo.findAllByStatus(TrangThaiSanPhamModel.ACTIVE);
+        if (list == null || list.isEmpty()) {
+            return Collections.emptyList();
+        }
 
-        return mapEntityToResponseList(list);
+        // Batch fetch camera sau cho toàn bộ danh sách model thay vì N+1 queries
+        List<Integer> modelIds = list.stream().map(ModelSanPham::getIdModelSanPham).toList();
+        Map<Integer, List<ModelCameraSau>> cameraSausByModelId = BatchUtils.batchFetchGrouped(
+                modelIds,
+                batch -> modelCameraSauRepository.findByModelIdIn(batch),
+                mcs -> mcs.getModel().getIdModelSanPham()
+        );
+
+        return list.stream()
+                .map(entity -> mapEntityToResponseWithPreloadedCams(entity, cameraSausByModelId.get(entity.getIdModelSanPham())))
+                .toList();
     }
 
     public Page<ModelSanPhamHienThiAdminResponse> getAllPageModelSanPhamAdmin(int page, int size) {

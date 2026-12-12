@@ -1,56 +1,72 @@
+<!--Start of Tawk.to Script-->
+<script type="text/javascript">
+var Tawk_API = Tawk_API || {},
+  Tawk_LoadStart = new Date();
+</script>
+<!--End of Tawk.to Script-->
+
 <script setup>
 import { ref, computed, onMounted, watch } from "vue";
-import Banner from "@/components/Client/Banner.vue"; // Đảm bảo import đúng
+import { useRoute, useRouter } from "vue-router";
+import Banner from "@/components/Client/Banner.vue";
+import CompareBar from "@/views/Client/Compare/CompareBar.vue";
+import { useToast } from "vue-toastification";
+import store from "@/Service/LoginService/Store.js";
+
+// ─── Auth ─────────────────────────────────────────────────────
+// Dùng localStorage làm fallback để tránh null khi store chưa fetch
+const isLoggedIn = computed(() =>
+  !!store.state.user || localStorage.getItem("isLoggedIn") === "true"
+);
+
+const route = useRoute();
+const router = useRouter();
+
+// ─── Services ─────────────────────────────────────────────────
+// Product list: LUÔN dùng GuestService (/home) — không cần auth
+// Ratings: chỉ dùng ClientService khi đã login
 import {
   getAllSanPham,
   getLoai,
 } from "@/Service/GuestService/ProductGuestService";
-import {
-  Search,
-  Filter,
-  Close,
-  Sort,
-  Plus,
-  Check,
-} from "@element-plus/icons-vue";
-import CompareBar from "../Client/Compare/CompareBar.vue";
-import { useToast } from "vue-toastification";
 
-// --- STATE MANAGEMENT ---
+import { DanhGiaSanPhamClientService } from "@/Service/ClientService/DanhGiaSanPham/DanhGiaSanPhamClientService";
+
+// ─── State ────────────────────────────────────────────────────
 const showClearFilter = ref(false);
 const filterKeyword = ref("");
 const selectedLoai = ref("");
-const priceRange = ref([0, 50000000]); // Default range: 0 - 50 triệu
+const priceRange = ref([0, 50000000]);
 const currentPage = ref(1);
 const pageSize = 16;
 const totalProducts = ref(0);
 const selectedSort = ref("");
 const products = ref([]);
+const categoryProducts = ref({});
+const loaiOptions = ref([{ label: "Tất cả", value: "" }]);
+const loadingCategories = ref(true);
 const toast = useToast();
 let debounceTimer = null;
 
-// Cấu hình thanh trượt giá
 const minPrice = 0;
 const maxPrice = 50000000;
-const priceStep = 1000000;
 
-// Các mức giá nhanh
-const quickPriceFilters = [
-  { label: "Dưới 5tr", range: [0, 5000000] },
-  { label: "5tr - 10tr", range: [5000000, 10000000] },
-  { label: "10tr - 20tr", range: [10000000, 20000000] },
-  { label: "Trên 20tr", range: [20000000, 50000000] },
-];
-
-// Danh sách loại sản phẩm
-const loaiOptions = ref([{ label: "Tất cả", value: "" }]);
-
-// Danh sách so sánh
-const compareList = ref([]);
-
+// Homepage mode vs filter mode
+const isFiltering = computed(() =>
+  !!(filterKeyword.value || selectedLoai.value ||
+  priceRange.value[0] !== minPrice || priceRange.value[1] !== maxPrice)
+);
 const hasProduct = computed(() => products.value.length > 0);
 
-// --- API CALLS ---
+const discountPct = (price) => {
+  if (!price || price <= 0) return 6;
+  const orig = Math.round(price * 1.06);
+  return Math.round(((orig - price) / orig) * 100);
+};
+const formatPrice = (val) =>
+  val ? new Intl.NumberFormat("vi-VN").format(val) + "₫" : "—";
+
+// ─── Fetch product list ────────────────────────────────────────
 const fetchProducts = async () => {
   try {
     const params = {
@@ -61,43 +77,67 @@ const fetchProducts = async () => {
       giaMax: priceRange.value[1],
       sort: selectedSort.value || null,
     };
-
     const data = await getAllSanPham(params);
-    products.value = data.content || data;
-    totalProducts.value = data.totalElements || data.length;
+    if (!data) return;
+    const rawList = data.content || data;
 
-    showClearFilter.value =
-      filterKeyword.value ||
-      selectedLoai.value ||
-      priceRange.value[0] !== minPrice ||
-      priceRange.value[1] !== maxPrice;
+    // Ratings chỉ fetch khi đã login
+    if (isLoggedIn.value) {
+      products.value = await Promise.all(
+        rawList.map(async (item) => {
+          try {
+            const avg = await DanhGiaSanPhamClientService.tinhDiemTrungBinhSanPham(item.id);
+            return { ...item, averageRating: avg || 0 };
+          } catch { return { ...item, averageRating: 0 }; }
+        })
+      );
+    } else {
+      products.value = rawList.map(item => ({ ...item, averageRating: 0 }));
+    }
+
+    totalProducts.value = data.totalElements || rawList.length;
+    showClearFilter.value = isFiltering.value;
   } catch (error) {
-    console.error("Lỗi khi load sản phẩm:", error);
+    console.error("Lỗi load sản phẩm:", error);
   }
 };
 
+// ─── Fetch category sections (hompage mode) ───────────────────
+const fetchCategoryProducts = async (categories) => {
+  loadingCategories.value = true;
+  const result = {};
+  await Promise.allSettled(
+    categories
+      .filter(c => c.value !== "")
+      .map(async (cat) => {
+        try {
+          const data = await getAllSanPham({ page: 0, size: 8, idLoai: cat.value });
+          if (data) result[cat.value] = (data.content || data).slice(0, 5);
+        } catch { result[cat.value] = []; }
+      })
+  );
+  categoryProducts.value = result;
+  loadingCategories.value = false;
+};
+
+// ─── Fetch categories ─────────────────────────────────────────
 const fetchLoai = async () => {
   try {
     const data = await getLoai();
     loaiOptions.value = [
       { label: "Tất cả", value: "" },
-      ...data.map((item) => ({
-        label: item.tenLoai,
-        value: item.idLoai,
-      })),
+      ...data.map((item) => ({ label: item.tenLoai, value: item.idLoai })),
     ];
+    fetchCategoryProducts(loaiOptions.value); // fire-and-forget
   } catch (error) {
-    console.error("Lỗi khi lấy danh sách loại:", error);
+    console.error("Lỗi lấy loại:", error);
+    loadingCategories.value = false;
   }
 };
 
-// --- HELPER FUNCTIONS ---
 const debouncedFetchProducts = () => {
   if (debounceTimer) clearTimeout(debounceTimer);
-  debounceTimer = setTimeout(() => {
-    currentPage.value = 1;
-    fetchProducts();
-  }, 500);
+  debounceTimer = setTimeout(() => { currentPage.value = 1; fetchProducts(); }, 500);
 };
 
 const clearFilters = () => {
@@ -105,937 +145,445 @@ const clearFilters = () => {
   filterKeyword.value = "";
   selectedLoai.value = "";
   priceRange.value = [minPrice, maxPrice];
+  selectedSort.value = "";
   showClearFilter.value = false;
   currentPage.value = 1;
+  // Also clear URL query
+  router.push({ path: "/", query: {} });
   fetchProducts();
 };
 
-const formatPrice = (val) => {
-  return new Intl.NumberFormat("vi-VN").format(val) + "₫";
+const selectCategory = (val) => {
+  selectedLoai.value = val;
+  currentPage.value = 1;
+  // Update URL query param so it's shareable
+  router.push({ path: "/", query: val ? { loai: val } : {} });
 };
 
-const formatPriceShort = (val) => {
-  if (val >= 1000000) {
-    return (val / 1000000).toFixed(val % 1000000 === 0 ? 0 : 1) + "tr";
-  }
-  return new Intl.NumberFormat("vi-VN").format(val) + "₫";
-};
+const quickPriceFilters = [
+  { label: "Dưới 5tr", range: [0, 5000000] },
+  { label: "5tr - 10tr", range: [5000000, 10000000] },
+  { label: "10tr - 20tr", range: [10000000, 20000000] },
+  { label: "20tr - 30tr", range: [20000000, 30000000] },
+  { label: "Trên 30tr", range: [30000000, 50000000] },
+];
+const applyQuickPriceFilter = (range) => { priceRange.value = [...range]; };
 
-const applyQuickPriceFilter = (range) => {
-  priceRange.value = [...range];
-};
-
-// --- COMPARE LOGIC ---
+// ─── Compare ─────────────────────────────────────────────────
+const compareList = ref([]);
 const addToCompare = (product) => {
-  if (compareList.value.length >= 3) {
-    toast.warning("Bạn chỉ có thể so sánh tối đa 3 sản phẩm");
-    return;
-  }
-  if (!compareList.value.find((p) => p.id === product.id)) {
-    compareList.value.push(product);
-    toast.success("Đã thêm vào so sánh");
-  }
+  if (compareList.value.length >= 3) { toast.warning("Chỉ so sánh tối đa 3 sản phẩm"); return; }
+  if (!compareList.value.find((p) => p.id === product.id)) { compareList.value.push(product); }
+};
+const isInCompareList = (product) => compareList.value.some((p) => p.id === product.id);
+const removeCompare = (product) => { compareList.value = compareList.value.filter((p) => p.id !== product.id); };
+
+// ─── Detail path: logged-in → /client/detail, guest → /detail ─
+const detailPath = (id) => isLoggedIn.value ? `/client/detail/${id}` : `/detail/${id}`;
+
+// ─── Tawk.to ──────────────────────────────────────────────────
+const loadTawkTo = () => {
+  if (!isLoggedIn.value) return;
+  if (window.Tawk_API && window.Tawk_LoadStart) return;
+  const s1 = document.createElement("script");
+  s1.async = true;
+  s1.src = "https://embed.tawk.to/68836581db7610192eeaacd6/1j10k90i5";
+  s1.charset = "UTF-8";
+  s1.setAttribute("crossorigin", "*");
+  const s0 = document.getElementsByTagName("script")[0];
+  s0.parentNode.insertBefore(s1, s0);
+  window.Tawk_API = window.Tawk_API || {};
+  window.Tawk_LoadStart = new Date();
 };
 
-const isInCompareList = (product) => {
-  return compareList.value.some((p) => p.id === product.id);
-};
+// ─── Watchers ────────────────────────────────────────────────
+watch(filterKeyword, () => { debouncedFetchProducts(); });
+watch([selectedLoai, priceRange], () => { currentPage.value = 1; fetchProducts(); }, { deep: true });
+watch(currentPage, () => { fetchProducts(); });
 
-const removeCompare = (product) => {
-  compareList.value = compareList.value.filter((p) => p.id !== product.id);
-};
-
-// --- WATCHERS & LIFECYCLE ---
-watch(filterKeyword, () => {
-  debouncedFetchProducts();
-});
-
-watch(
-  [selectedLoai, priceRange],
-  () => {
+// Watch URL ?loai= query param (set by header nav links like /?loai=1)
+watch(() => route.query.loai, (loai) => {
+  const newVal = loai ? String(loai) : "";
+  if (newVal !== selectedLoai.value) {
+    selectedLoai.value = newVal;
     currentPage.value = 1;
-    fetchProducts();
-  },
-  { deep: true },
-);
+    // fetchProducts() triggered by selectedLoai watcher
+  }
+}, { immediate: true });
 
-watch(currentPage, () => {
+onMounted(async () => {
+  // Read URL query params on first load
+  if (route.query.loai && !selectedLoai.value) {
+    selectedLoai.value = String(route.query.loai);
+  }
+  if (route.query.q) {
+    filterKeyword.value = String(route.query.q);
+  }
+  await fetchLoai();
   fetchProducts();
-});
-
-onMounted(() => {
-  fetchLoai();
-  fetchProducts();
+  loadTawkTo();
 });
 </script>
 
 <template>
-  <section class="sale-page">
+  <div class="page-home">
     <Banner />
 
-    <div class="hero-container">
-      <div class="container">
-        <div class="hero-content">
-          <h1 class="hero-title">
-            Tìm <span class="highlight">Dế Yêu</span> - Giá
-            <span class="highlight">Siêu Tốt</span>
-          </h1>
-
-          <div class="search-box-wrapper">
-            <el-input
-              v-model="filterKeyword"
-              placeholder="Bạn muốn tìm mẫu điện thoại nào? (Ví dụ: iPhone 15 Pro Max)"
-              class="hero-search-input"
-              size="large"
-              clearable
-            >
-              <template #prefix>
-                <el-icon class="search-icon"><Search /></el-icon>
-              </template>
-            </el-input>
-          </div>
-
-          <div class="quick-tags">
-            <span class="tag-label">Từ khóa hot:</span>
-            <div class="tag-list">
-              <span class="hot-tag" @click="filterKeyword = 'iPhone 15'"
-                >iPhone 15</span
-              >
-              <span class="hot-tag" @click="filterKeyword = 'Samsung S24'"
-                >Samsung S24</span
-              >
-              <span class="hot-tag" @click="filterKeyword = 'Xiaomi 14'"
-                >Xiaomi 14</span
-              >
-              <span class="hot-tag" @click="filterKeyword = 'Oppo'">Oppo</span>
-            </div>
-          </div>
+    <!-- =============================================
+         FPT SHOP - STYLE FILTER BAR (sticky)
+         ============================================= -->
+    <div class="filter-sticky">
+      <div class="fbar">
+        <div class="fsearch" :class="{ active: filterKeyword }">
+          <i class="fa fa-search"></i>
+          <input v-model="filterKeyword" type="text" placeholder="Tìm sản phẩm..." class="fsearch-input" />
+          <button v-if="filterKeyword" @click="filterKeyword = ''" class="fsearch-clear">×</button>
         </div>
+
+        <div class="fdivider"></div>
+
+        <div class="fchips">
+          <button
+            v-for="opt in loaiOptions" :key="opt.value"
+            :class="['fchip', { active: selectedLoai === opt.value }]"
+            @click="selectCategory(opt.value)"
+          >{{ opt.label }}</button>
+        </div>
+
+        <div class="fdivider"></div>
+
+        <div class="fprice">
+          <span class="flabel">Giá:</span>
+          <button
+            :class="['fpchip', { active: priceRange[0] === 0 && priceRange[1] === maxPrice }]"
+            @click="priceRange = [0, maxPrice]"
+          >Tất cả</button>
+          <button
+            v-for="pf in quickPriceFilters" :key="pf.label"
+            :class="['fpchip', { active: priceRange[0] === pf.range[0] && priceRange[1] === pf.range[1] }]"
+            @click="applyQuickPriceFilter(pf.range)"
+          >{{ pf.label }}</button>
+        </div>
+
+        <div class="fsort">
+          <select v-model="selectedSort" class="fsort-sel" @change="currentPage = 1; fetchProducts()">
+            <option value="">Sắp xếp</option>
+            <option value="giaAsc">Giá tăng dần</option>
+            <option value="giaDesc">Giá giảm dần</option>
+          </select>
+        </div>
+
+        <button v-if="showClearFilter" @click="clearFilters" class="fclear">
+          <i class="fa fa-times"></i> Xóa lọc
+        </button>
       </div>
     </div>
 
-    <div class="main-body">
-      <div class="container">
-        <div class="toolbar">
-          <div class="toolbar-left">
-            <h2 class="section-title">
-              Điện thoại chính hãng
-              <span class="count-badge" v-if="totalProducts > 0">{{
-                totalProducts
-              }}</span>
-            </h2>
-          </div>
+    <!-- =============================================
+         HOMEPAGE: Category sections (Shopdunk style)
+         ============================================= -->
+    <div v-if="!isFiltering" class="home-sections">
+      <div class="sections-wrap">
 
-          <div class="toolbar-right">
-            <div class="sort-group">
-              <span class="sort-label">Sắp xếp:</span>
-              <button
-                :class="['sort-chip', { active: selectedSort === '' }]"
-                @click="
-                  selectedSort = '';
-                  currentPage = 1;
-                  fetchProducts();
-                "
-              >
-                Nổi bật
-              </button>
-              <button
-                :class="['sort-chip', { active: selectedSort === 'giaAsc' }]"
-                @click="
-                  selectedSort = 'giaAsc';
-                  currentPage = 1;
-                  fetchProducts();
-                "
-              >
-                <el-icon><Sort /></el-icon> Giá thấp - cao
-              </button>
-              <button
-                :class="['sort-chip', { active: selectedSort === 'giaDesc' }]"
-                @click="
-                  selectedSort = 'giaDesc';
-                  currentPage = 1;
-                  fetchProducts();
-                "
-              >
-                <el-icon><Sort /></el-icon> Giá cao - thấp
-              </button>
-            </div>
+        <!-- Skeleton loading -->
+        <template v-if="loadingCategories">
+          <div class="skeleton-section" v-for="i in 3" :key="i">
+            <div class="sk-title"></div>
+            <div class="sk-cards"><div class="sk-card" v-for="j in 5" :key="j"></div></div>
           </div>
-        </div>
+        </template>
 
-        <div class="layout-grid">
-          <aside class="sidebar">
-            <div class="filter-box">
-              <div class="filter-header">
-                <h3>
-                  <el-icon><Filter /></el-icon> Bộ lọc tìm kiếm
-                </h3>
-                <button
-                  v-if="showClearFilter"
-                  @click="clearFilters"
-                  class="reset-btn"
-                >
-                  Bỏ chọn
+        <template v-else>
+          <template v-for="cat in loaiOptions.filter(c => c.value !== '')" :key="cat.value">
+            <div class="cat-section" v-if="categoryProducts[cat.value]?.length">
+              <div class="cat-header">
+                <h2 class="cat-title">{{ cat.label }}</h2>
+                <button class="cat-viewall" @click="selectCategory(cat.value)">
+                  Xem tất cả <i class="fa fa-chevron-right"></i>
                 </button>
               </div>
 
-              <div class="selected-tags" v-if="showClearFilter">
-                <div class="tag-chip" v-if="selectedLoai">
-                  {{
-                    loaiOptions.find((item) => item.value === selectedLoai)
-                      ?.label
-                  }}
-                  <el-icon @click="selectedLoai = ''"><Close /></el-icon>
-                </div>
-                <div
-                  class="tag-chip"
-                  v-if="
-                    priceRange[0] !== minPrice || priceRange[1] !== maxPrice
-                  "
+              <div class="cat-products">
+                <router-link
+                  v-for="sp in categoryProducts[cat.value]"
+                  :key="sp.id"
+                  :to="detailPath(sp.id)"
+                  class="pcard"
                 >
-                  {{ formatPriceShort(priceRange[0]) }} -
-                  {{ formatPriceShort(priceRange[1]) }}
-                  <el-icon @click="priceRange = [minPrice, maxPrice]"
-                    ><Close
-                  /></el-icon>
-                </div>
-              </div>
-
-              <div class="filter-section">
-                <h4>Khoảng giá</h4>
-                <div class="price-inputs">
-                  <span>{{ formatPriceShort(priceRange[0]) }}</span>
-                  <span class="sep">-</span>
-                  <span>{{ formatPriceShort(priceRange[1]) }}</span>
-                </div>
-                <el-slider
-                  v-model="priceRange"
-                  range
-                  :min="minPrice"
-                  :max="maxPrice"
-                  :step="priceStep"
-                  :show-tooltip="false"
-                  class="custom-slider"
-                />
-                <div class="quick-ranges">
-                  <button
-                    v-for="filter in quickPriceFilters"
-                    :key="filter.label"
-                    @click="applyQuickPriceFilter(filter.range)"
-                    :class="{
-                      active:
-                        priceRange[0] === filter.range[0] &&
-                        priceRange[1] === filter.range[1],
-                    }"
-                  >
-                    {{ filter.label }}
-                  </button>
-                </div>
-              </div>
-
-              <div class="filter-section">
-                <h4>Hãng sản xuất</h4>
-                <div class="brand-list">
-                  <div
-                    v-for="option in loaiOptions"
-                    :key="option.value"
-                    :class="[
-                      'brand-item',
-                      { active: selectedLoai === option.value },
-                    ]"
-                    @click="selectedLoai = option.value"
-                  >
-                    <span class="checkbox-mock"></span>
-                    {{ option.label }}
+                  <div class="pcard-badges">
+                    <span class="pbadge discount">-{{ discountPct(sp.giaBan) }}%</span>
+                    <span class="pbadge installment">Trả góp 0%</span>
                   </div>
-                </div>
-              </div>
-            </div>
-
-            <div class="sidebar-promo">
-              <div class="promo-item">
-                <span class="icon">🚚</span>
-                <div class="text">
-                  <strong>FreeShip</strong>
-                  <small>Đơn từ 500k</small>
-                </div>
-              </div>
-              <div class="promo-item">
-                <span class="icon">🛡️</span>
-                <div class="text">
-                  <strong>Bảo hành</strong>
-                  <small>Chính hãng 12T</small>
-                </div>
-              </div>
-            </div>
-          </aside>
-
-          <main class="product-area">
-            <div class="grid-container" v-show="hasProduct">
-              <div v-for="sp in products" :key="sp.id" class="product-card">
-                <router-link :to="`detail/${sp.id}`" class="product-link">
-                  <div class="card-badges">
-                    <span class="badge installment">Trả góp 0%</span>
-                    <span class="badge discount" v-if="sp.giaBan < 30000000"
-                      >Giảm sốc</span
+                  <div class="pcard-img-wrap">
+                    <img :src="sp.hinhAnh || '/img/no-image.png'" :alt="sp.tenSanPham" class="pcard-img" loading="lazy" />
+                  </div>
+                  <div class="pcard-info">
+                    <h3 class="pcard-name">{{ sp.tenSanPham }}</h3>
+                    <div class="pcard-prices">
+                      <span class="pcard-price">{{ formatPrice(sp.giaBan) }}</span>
+                      <span class="pcard-orig">{{ formatPrice(Math.round(sp.giaBan * 1.06)) }}</span>
+                    </div>
+                    <div class="pcard-tags">
+                      <span class="ptag">Chính hãng</span>
+                      <span class="ptag">BH 12 tháng</span>
+                    </div>
+                  </div>
+                  <div class="pcard-compare">
+                    <button
+                      class="compare-btn" :class="{ added: isInCompareList(sp) }"
+                      @click.stop.prevent="addToCompare(sp)"
                     >
-                  </div>
-
-                  <div class="img-wrapper">
-                    <img
-                      :src="sp.hinhAnh || '/img/no-image.png'"
-                      :alt="sp.tenSanPham"
-                      loading="lazy"
-                    />
-                  </div>
-
-                  <h3 class="product-name">{{ sp.tenSanPham }}</h3>
-
-                  <div class="product-specs">
-                    <span>Chính hãng</span>
-                    <span>BH 12T</span>
-                  </div>
-
-                  <div class="price-box">
-                    <span class="current-price">{{
-                      formatPrice(sp.giaBan)
-                    }}</span>
-                    <span class="old-price">{{
-                      formatPrice(sp.giaBan * 1.1)
-                    }}</span>
-                    <span class="discount-rate">-10%</span>
-                  </div>
-
-                  <div class="rating-row">
-                    <el-rate
-                      v-model="sp.averageRating"
-                      disabled
-                      allow-half
-                      size="small"
-                    />
-                    <span class="review-count"
-                      >({{ Math.floor(Math.random() * 50) + 10 }})</span
-                    >
+                      <i class="fa" :class="isInCompareList(sp) ? 'fa-check' : 'fa-plus'"></i>
+                      {{ isInCompareList(sp) ? 'Đã so sánh' : 'So sánh' }}
+                    </button>
                   </div>
                 </router-link>
-
-                <div class="card-actions">
-                  <button
-                    class="action-btn compare"
-                    @click.stop.prevent="addToCompare(sp)"
-                    :class="{ added: isInCompareList(sp) }"
-                    :disabled="isInCompareList(sp)"
-                  >
-                    <el-icon v-if="!isInCompareList(sp)"><Plus /></el-icon>
-                    <el-icon v-else><Check /></el-icon>
-                    {{ isInCompareList(sp) ? "Đã thêm" : "So sánh" }}
-                  </button>
-                </div>
               </div>
             </div>
+          </template>
+        </template>
+      </div>
+    </div>
 
-            <div v-show="!hasProduct" class="empty-state">
-              <div class="empty-icon">📱</div>
-              <h3>Không tìm thấy sản phẩm nào</h3>
-              <p>Hãy thử thay đổi tiêu chí lọc hoặc tìm kiếm từ khóa khác</p>
-              <button @click="clearFilters">Xóa bộ lọc</button>
-            </div>
+    <!-- =============================================
+         FILTER MODE: grid
+         ============================================= -->
+    <div v-else class="filter-results">
+      <div class="grid-wrap">
+        <div class="grid-header">
+          <h2 class="grid-title">
+            {{ selectedLoai ? loaiOptions.find(o => o.value === selectedLoai)?.label || 'Sản phẩm' : 'Kết quả tìm kiếm' }}
+            <span class="grid-count" v-if="totalProducts">({{ totalProducts }} sản phẩm)</span>
+          </h2>
+        </div>
 
-            <div
-              class="pagination-container"
-              v-show="hasProduct && totalProducts > pageSize"
-            >
-              <el-pagination
-                v-model:current-page="currentPage"
-                :page-size="pageSize"
-                :total="totalProducts"
-                layout="prev, pager, next"
-                background
-                class="sale-pagination"
-              />
+        <div class="pgrid" v-show="hasProduct">
+          <div v-for="sp in products" :key="sp.id" class="pcard-grid">
+            <router-link :to="detailPath(sp.id)" class="pcard-grid-link">
+              <div class="pcard-badges">
+                <span class="pbadge discount">-{{ discountPct(sp.giaBan) }}%</span>
+                <span class="pbadge installment">Trả góp 0%</span>
+              </div>
+              <div class="pcard-img-wrap">
+                <img :src="sp.hinhAnh || '/img/no-image.png'" :alt="sp.tenSanPham" class="pcard-img" loading="lazy" />
+              </div>
+              <div class="pcard-info">
+                <h3 class="pcard-name">{{ sp.tenSanPham }}</h3>
+                <div class="pcard-rating" v-if="isLoggedIn && sp.averageRating">
+                  <el-rate v-model="sp.averageRating" disabled allow-half size="small" />
+                </div>
+                <div class="pcard-prices">
+                  <span class="pcard-price">{{ formatPrice(sp.giaBan) }}</span>
+                  <span class="pcard-orig">{{ formatPrice(Math.round(sp.giaBan * 1.06)) }}</span>
+                </div>
+                <div class="pcard-tags">
+                  <span class="ptag">Chính hãng</span>
+                  <span class="ptag">BH 12 tháng</span>
+                </div>
+              </div>
+            </router-link>
+
+            <div class="pcard-action">
+              <button
+                class="compare-btn" :class="{ added: isInCompareList(sp) }"
+                @click.stop.prevent="addToCompare(sp)"
+              >
+                <i class="fa" :class="isInCompareList(sp) ? 'fa-check' : 'fa-plus'"></i>
+                {{ isInCompareList(sp) ? 'Đã so sánh' : 'So sánh' }}
+              </button>
             </div>
-          </main>
+          </div>
+        </div>
+
+        <div class="pagination-wrap" v-show="hasProduct && totalProducts > pageSize">
+          <div class="pag-info">{{ (currentPage - 1) * pageSize + 1 }}–{{ Math.min(currentPage * pageSize, totalProducts) }} / {{ totalProducts }} sản phẩm</div>
+          <el-pagination v-model:current-page="currentPage" :page-size="pageSize" :total="totalProducts" layout="prev, pager, next" background />
+        </div>
+
+        <div v-show="!hasProduct" class="empty-state">
+          <div class="empty-icon">🔍</div>
+          <h3>Không tìm thấy sản phẩm</h3>
+          <p>Thử điều chỉnh bộ lọc hoặc từ khóa khác</p>
+          <button @click="clearFilters" class="empty-reset">Xóa bộ lọc</button>
         </div>
       </div>
     </div>
-  </section>
+  </div>
 
   <CompareBar :compareList="compareList" @remove="removeCompare" />
 </template>
 
 <style scoped>
-/* ================= GLOBAL SETUP ================= */
-.sale-page {
-  background-color: #f3f4f6;
+.page-home {
+  background: #f2f2f2;
   min-height: 100vh;
-  color: #333;
-  font-family: "Inter", sans-serif;
+  font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif;
 }
 
-.container {
-  max-width: 1200px;
-  margin: 0 auto;
-  padding: 0 15px;
-}
-
-/* ================= HERO SECTION ================= */
-.hero-container {
-  background: #212121; /* Dark theme premium */
-  padding: 30px 0;
-  margin-bottom: 20px;
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.1);
-}
-
-.hero-content {
-  text-align: center;
-  max-width: 800px;
-  margin: 0 auto;
-}
-
-.hero-title {
-  color: #fff;
-  font-size: 2rem;
-  font-weight: 800;
-  margin-bottom: 20px;
-}
-
-.highlight {
-  color: #ffd700;
-  font-style: italic;
-}
-
-.search-box-wrapper {
-  margin-bottom: 15px;
-}
-
-.hero-search-input :deep(.el-input__wrapper) {
-  border-radius: 50px;
-  padding: 10px 20px;
-  box-shadow: 0 4px 15px rgba(0, 0, 0, 0.2);
-}
-
-.hero-search-input :deep(.el-input__inner) {
-  font-size: 16px;
-  height: 40px;
-}
-.search-icon {
-  font-size: 20px;
-  color: #666;
-}
-
-.quick-tags {
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  gap: 10px;
-  flex-wrap: wrap;
-}
-
-.tag-label {
-  color: #aaa;
-  font-size: 14px;
-}
-
-.hot-tag {
-  background: rgba(255, 255, 255, 0.1);
-  color: #fff;
-  padding: 5px 12px;
-  border-radius: 15px;
-  font-size: 13px;
-  cursor: pointer;
-  transition: 0.3s;
-}
-
-.hot-tag:hover {
-  background: #ffd700;
-  color: #000;
-}
-
-/* ================= TOOLBAR ================= */
-.toolbar {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: 20px;
-  flex-wrap: wrap;
-  gap: 15px;
-}
-
-.section-title {
-  font-size: 1.5rem;
-  font-weight: 700;
-  color: #111;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.count-badge {
-  background: #eee;
-  color: #666;
-  font-size: 0.9rem;
-  padding: 2px 8px;
-  border-radius: 10px;
-}
-
-.sort-group {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-.sort-label {
-  font-size: 14px;
-  color: #666;
-}
-
-.sort-chip {
+/* ── FILTER BAR ── */
+.filter-sticky {
   background: #fff;
-  border: 1px solid #ddd;
-  padding: 6px 12px;
-  border-radius: 8px;
-  font-size: 13px;
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  transition: 0.2s;
-  color: #444;
+  border-bottom: 1px solid #e5e5e5;
+  position: sticky;
+  top: 98px;
+  z-index: 200;
+  box-shadow: 0 2px 8px rgba(0,0,0,0.07);
 }
+.fbar {
+  max-width: 1320px; margin: 0 auto; padding: 8px 20px;
+  display: flex; align-items: center; gap: 10px; min-height: 54px;
+  flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none;
+  -webkit-overflow-scrolling: touch; box-sizing: border-box;
+}
+.fbar::-webkit-scrollbar { display: none; }
+.fbar::after { content: ''; display: block; width: 12px; flex-shrink: 0; }
+.fdivider { width: 1px; height: 28px; background: #e5e5e5; flex-shrink: 0; }
 
-.sort-chip:hover {
-  border-color: #333;
+.fsearch {
+  display: flex; align-items: center; gap: 8px; background: #f5f5f5;
+  border: 1px solid #e8e8e8; border-radius: 8px; padding: 7px 12px;
+  min-width: 170px; transition: border-color 0.2s; flex-shrink: 0;
 }
-.sort-chip.active {
-  background: #333;
-  color: #fff;
-  border-color: #333;
-}
+.fsearch.active, .fsearch:focus-within { border-color: #e30019; }
+.fsearch i { color: #999; font-size: 13px; }
+.fsearch-input { border: none; outline: none; background: transparent; font-size: 13px; color: #333; width: 100%; }
+.fsearch-input::placeholder { color: #aaa; }
+.fsearch-clear { background: none; border: none; color: #999; cursor: pointer; font-size: 16px; padding: 0; }
 
-/* ================= LAYOUT GRID ================= */
-.layout-grid {
-  display: grid;
-  grid-template-columns: 240px 1fr;
-  gap: 20px;
+.fchips { display: flex; gap: 5px; flex-shrink: 0; }
+.fchip {
+  white-space: nowrap; background: #f5f5f5; border: 1px solid #e0e0e0; color: #333;
+  border-radius: 20px; padding: 5px 14px; font-size: 13px; font-weight: 500; cursor: pointer; transition: all 0.15s;
 }
+.fchip:hover { border-color: #e30019; color: #e30019; }
+.fchip.active { background: #e30019; color: #fff; border-color: #e30019; }
 
-/* ================= SIDEBAR ================= */
-.sidebar {
-  display: flex;
-  flex-direction: column;
-  gap: 20px;
+.fprice { display: flex; align-items: center; gap: 5px; flex-shrink: 0; }
+.flabel { font-size: 12px; color: #666; font-weight: 600; white-space: nowrap; }
+.fpchip {
+  background: #f5f5f5; border: 1px solid #e0e0e0; color: #333; border-radius: 6px;
+  padding: 4px 9px; font-size: 12px; cursor: pointer; white-space: nowrap; transition: all 0.15s;
 }
+.fpchip:hover { border-color: #e30019; color: #e30019; }
+.fpchip.active { background: #fff0f1; border-color: #e30019; color: #e30019; font-weight: 600; }
 
-.filter-box {
-  background: #fff;
-  border-radius: 12px;
-  padding: 15px;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.05);
+.fsort { flex-shrink: 0; }
+.fsort-sel {
+  border: 1px solid #e0e0e0; border-radius: 6px; padding: 5px 10px;
+  font-size: 12px; color: #333; background: #f5f5f5; outline: none; cursor: pointer;
 }
+.fsort-sel:focus { border-color: #e30019; }
 
-.filter-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: 15px;
-  border-bottom: 1px solid #eee;
-  padding-bottom: 10px;
+.fclear {
+  flex-shrink: 0; white-space: nowrap; background: #fff0f1; border: 1px solid #e30019; color: #e30019;
+  border-radius: 6px; padding: 6px 12px; font-size: 12px; font-weight: 600; cursor: pointer;
+  display: inline-flex; align-items: center; gap: 5px; transition: all 0.2s; margin-left: auto;
+  line-height: 1.2; box-sizing: border-box;
 }
+.fclear:hover { background: #e30019; color: #fff; }
 
-.filter-header h3 {
-  font-size: 15px;
-  font-weight: 700;
-  margin: 0;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
+/* ── HOMEPAGE SECTIONS ── */
+.home-sections { padding: 20px 0 40px; }
+.sections-wrap { max-width: 1320px; margin: 0 auto; padding: 0 20px; display: flex; flex-direction: column; gap: 28px; }
 
-.reset-btn {
-  background: none;
-  border: none;
-  color: #d70018;
-  font-size: 13px;
-  cursor: pointer;
+.cat-section { background: #fff; border-radius: 12px; padding: 20px 24px 24px; box-shadow: 0 1px 4px rgba(0,0,0,0.06); }
+.cat-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 18px; padding-bottom: 14px; border-bottom: 2px solid #f0f0f0; }
+.cat-title { font-size: 20px; font-weight: 800; color: #1d1d1f; margin: 0; position: relative; }
+.cat-title::after { content: ''; position: absolute; bottom: -16px; left: 0; width: 40px; height: 3px; background: #e30019; border-radius: 2px; }
+.cat-viewall {
+  background: none; border: 1px solid #e30019; color: #e30019; font-size: 13px; font-weight: 600;
+  padding: 6px 16px; border-radius: 20px; cursor: pointer; display: flex; align-items: center; gap: 5px; transition: all 0.2s;
 }
+.cat-viewall:hover { background: #e30019; color: #fff; }
 
-.selected-tags {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 5px;
-  margin-bottom: 15px;
-}
+.cat-products { display: grid; grid-template-columns: repeat(5, 1fr); gap: 14px; }
 
-.tag-chip {
-  background: #fcebeb;
-  color: #d70018;
-  font-size: 12px;
-  padding: 4px 8px;
-  border-radius: 4px;
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  border: 1px solid #fcc;
-  cursor: pointer;
+/* ── PRODUCT CARD ── */
+.pcard {
+  display: flex; flex-direction: column; background: #fff; border-radius: 10px;
+  border: 1px solid #f0f0f0; overflow: hidden; text-decoration: none; color: inherit;
+  transition: all 0.22s; position: relative;
 }
+.pcard:hover { transform: translateY(-4px); box-shadow: 0 8px 24px rgba(0,0,0,0.12); border-color: #ddd; }
 
-.filter-section {
-  margin-bottom: 20px;
-}
-.filter-section h4 {
-  font-size: 14px;
-  font-weight: 600;
-  margin-bottom: 10px;
-  color: #333;
-}
+.pcard-badges { position: absolute; top: 10px; left: 10px; display: flex; flex-direction: column; gap: 3px; z-index: 2; }
+.pbadge { display: inline-block; font-size: 10px; font-weight: 800; padding: 2px 7px; border-radius: 4px; }
+.pbadge.discount { background: #e30019; color: #fff; }
+.pbadge.installment { background: #1877f2; color: #fff; }
 
-.price-inputs {
-  display: flex;
-  justify-content: space-between;
-  font-size: 13px;
-  font-weight: bold;
-  color: #d70018;
-  margin-bottom: 5px;
+.pcard-img-wrap {
+  width: 100%; aspect-ratio: 1/1; display: flex; align-items: center; justify-content: center;
+  background: #fafafa; padding: 16px; overflow: hidden;
 }
+.pcard-img { max-width: 100%; max-height: 100%; object-fit: contain; transition: transform 0.3s; }
+.pcard:hover .pcard-img { transform: scale(1.07); }
 
-.custom-slider :deep(.el-slider__bar) {
-  background-color: #d70018;
+.pcard-info { padding: 10px 12px 10px; display: flex; flex-direction: column; gap: 5px; flex: 1; }
+.pcard-name {
+  font-size: 13px; font-weight: 600; color: #1d1d1f; line-height: 1.4; margin: 0;
+  display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
 }
-.custom-slider :deep(.el-slider__button) {
-  border-color: #d70018;
-}
+.pcard-prices { display: flex; align-items: baseline; gap: 6px; }
+.pcard-price { font-size: 16px; font-weight: 800; color: #e30019; }
+.pcard-orig { font-size: 11px; color: #aaa; text-decoration: line-through; }
+.pcard-rating { display: flex; }
+.pcard-tags { display: flex; gap: 4px; flex-wrap: wrap; }
+.ptag { background: #f5f5f5; color: #666; font-size: 10px; padding: 2px 6px; border-radius: 3px; }
 
-.quick-ranges {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 5px;
-  margin-top: 10px;
+.pcard-compare { padding: 8px 10px 10px; border-top: 1px solid #f5f5f5; }
+.compare-btn {
+  width: 100%; background: #f5f5f5; border: none; border-radius: 7px; padding: 7px 0;
+  font-size: 12px; font-weight: 600; color: #555; cursor: pointer;
+  display: flex; align-items: center; justify-content: center; gap: 5px; transition: all 0.2s;
 }
+.compare-btn:hover { background: #e30019; color: #fff; }
+.compare-btn.added { background: #fff0f1; color: #e30019; }
 
-.quick-ranges button {
-  background: #f8f8f8;
-  border: 1px solid #ddd;
-  border-radius: 4px;
-  padding: 4px 8px;
-  font-size: 11px;
-  cursor: pointer;
-  width: 47%;
-  flex-grow: 1;
-}
+/* ── FILTER GRID MODE ── */
+.filter-results { padding: 20px 0 40px; }
+.grid-wrap { max-width: 1320px; margin: 0 auto; padding: 0 20px; }
+.grid-header { margin-bottom: 16px; }
+.grid-title { font-size: 20px; font-weight: 700; color: #1d1d1f; margin: 0; }
+.grid-count { font-size: 15px; font-weight: 400; color: #888; margin-left: 6px; }
 
-.quick-ranges button.active {
-  border-color: #d70018;
-  color: #d70018;
-  background: #fff5f5;
-  font-weight: bold;
-}
+.pgrid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; }
 
-.brand-list {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
+.pcard-grid {
+  background: #fff; border-radius: 10px; border: 1px solid #f0f0f0; overflow: hidden;
+  display: flex; flex-direction: column; transition: all 0.22s;
 }
+.pcard-grid:hover { transform: translateY(-4px); box-shadow: 0 8px 24px rgba(0,0,0,0.1); }
+.pcard-grid-link {
+  text-decoration: none; color: inherit; display: flex; flex-direction: column;
+  flex: 1; padding: 14px; position: relative;
+}
+.pcard-action { padding: 8px 14px 14px; border-top: 1px solid #f5f5f5; }
 
-.brand-item {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 13px;
-  cursor: pointer;
-  padding: 6px;
-  border-radius: 6px;
-  transition: 0.2s;
-}
+/* Pagination */
+.pagination-wrap { display: flex; justify-content: space-between; align-items: center; margin-top: 32px; flex-wrap: wrap; gap: 12px; }
+.pag-info { font-size: 13px; color: #888; }
 
-.brand-item:hover {
-  background: #f5f5f5;
-}
+/* Empty */
+.empty-state { text-align: center; padding: 80px 20px; background: #fff; border-radius: 12px; }
+.empty-icon { font-size: 48px; margin-bottom: 14px; }
+.empty-state h3 { font-size: 18px; font-weight: 700; color: #333; margin-bottom: 6px; }
+.empty-state p { color: #888; font-size: 13px; margin-bottom: 20px; }
+.empty-reset { background: #e30019; color: #fff; border: none; padding: 11px 26px; border-radius: 22px; font-size: 14px; font-weight: 600; cursor: pointer; }
 
-.checkbox-mock {
-  width: 16px;
-  height: 16px;
-  border: 1px solid #ccc;
-  border-radius: 4px;
-  background: #fff;
-}
+/* Skeleton */
+.skeleton-section { background: #fff; border-radius: 12px; padding: 20px 24px; }
+.sk-title { width: 160px; height: 22px; background: #e8e8e8; border-radius: 6px; margin-bottom: 20px; animation: pulse 1.4s infinite; }
+.sk-cards { display: grid; grid-template-columns: repeat(5, 1fr); gap: 14px; }
+.sk-card { height: 200px; background: #e8e8e8; border-radius: 10px; animation: pulse 1.4s infinite; }
+@keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.5; } }
 
-.brand-item.active .checkbox-mock {
-  background: #d70018;
-  border-color: #d70018;
-  position: relative;
+/* Responsive */
+@media (max-width: 1200px) { .cat-products { grid-template-columns: repeat(4,1fr); } .pgrid { grid-template-columns: repeat(3,1fr); } }
+@media (max-width: 992px) {
+  .fbar { padding: 6px 14px; gap: 8px; }
+  .fsearch { min-width: 130px; }
+  .fclear { margin-left: 0; }
 }
-
-.brand-item.active .checkbox-mock::after {
-  content: "✓";
-  color: #fff;
-  font-size: 10px;
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  transform: translate(-50%, -50%);
-}
-
-.sidebar-promo {
-  background: #e8f4fd;
-  padding: 15px;
-  border-radius: 12px;
-}
-.promo-item {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  margin-bottom: 10px;
-}
-.promo-item .icon {
-  font-size: 20px;
-}
-.promo-item .text {
-  display: flex;
-  flex-direction: column;
-  font-size: 13px;
-  color: #0056b3;
-}
-
-/* ================= PRODUCT GRID ================= */
-.grid-container {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr); /* 4 cột */
-  gap: 15px;
-}
-
-.product-card {
-  background: #fff;
-  border-radius: 10px;
-  padding: 10px;
-  position: relative;
-  border: 1px solid transparent;
-  transition: all 0.3s ease;
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
-  height: 100%;
-}
-
-.product-card:hover {
-  transform: translateY(-5px);
-  box-shadow: 0 10px 20px rgba(0, 0, 0, 0.1);
-  border-color: #eee;
-  z-index: 2;
-}
-
-.product-link {
-  text-decoration: none;
-  color: inherit;
-  display: flex;
-  flex-direction: column;
-  height: 100%;
-}
-
-.card-badges {
-  position: absolute;
-  top: 10px;
-  left: 10px;
-  z-index: 2;
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-}
-
-.badge {
-  font-size: 10px;
-  padding: 3px 6px;
-  border-radius: 4px;
-  font-weight: 600;
-  text-transform: uppercase;
-}
-
-.badge.installment {
-  background: #f1f1f1;
-  color: #333;
-}
-.badge.discount {
-  background: #d70018;
-  color: #fff;
-}
-
-.img-wrapper {
-  height: 180px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  margin-bottom: 15px;
-  transition: 0.3s;
-  padding: 10px;
-}
-
-.product-card:hover .img-wrapper {
-  transform: scale(1.05);
-}
-
-.img-wrapper img {
-  max-width: 100%;
-  max-height: 100%;
-  object-fit: contain;
-}
-
-.product-name {
-  font-size: 14px;
-  font-weight: 600;
-  color: #333;
-  line-height: 1.4;
-  margin: 0 0 8px 0;
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-  height: 40px;
-}
-
-.product-specs {
-  display: flex;
-  gap: 5px;
-  margin-bottom: 8px;
-}
-.product-specs span {
-  font-size: 10px;
-  background: #f3f4f6;
-  padding: 2px 6px;
-  border-radius: 4px;
-  color: #666;
-  border: 1px solid #eee;
-}
-
-.price-box {
-  margin-top: auto;
-  margin-bottom: 8px;
-}
-.current-price {
-  display: block;
-  font-size: 16px;
-  font-weight: bold;
-  color: #d70018;
-}
-.old-price {
-  font-size: 12px;
-  text-decoration: line-through;
-  color: #999;
-  margin-right: 5px;
-}
-.discount-rate {
-  font-size: 12px;
-  color: #d70018;
-  font-weight: 600;
-}
-
-.rating-row {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  margin-bottom: 10px;
-}
-.review-count {
-  font-size: 11px;
-  color: #777;
-}
-
-.card-actions {
-  margin-top: auto;
-  border-top: 1px solid #f1f1f1;
-  padding-top: 10px;
-}
-
-.action-btn.compare {
-  width: 100%;
-  background: #f8f9fa;
-  border: 1px solid #eee;
-  color: #555;
-  padding: 8px;
-  border-radius: 6px;
-  font-size: 12px;
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 5px;
-  transition: 0.2s;
-}
-
-.action-btn.compare:hover {
-  background: #e9ecef;
-}
-.action-btn.compare.added {
-  background: #e6f7ff;
-  color: #007bff;
-  border-color: #007bff;
-}
-
-/* ================= PAGINATION & EMPTY ================= */
-.pagination-container {
-  display: flex;
-  justify-content: center;
-  margin-top: 30px;
-}
-.sale-pagination :deep(.el-pager li.is-active) {
-  background-color: #333 !important;
-}
-
-.empty-state {
-  grid-column: 1 / -1;
-  text-align: center;
-  padding: 50px 0;
-  background: #fff;
-  border-radius: 12px;
-}
-.empty-icon {
-  font-size: 60px;
-  margin-bottom: 10px;
-}
-.empty-state h3 {
-  margin: 15px 0 5px;
-  color: #333;
-}
-.empty-state button {
-  margin-top: 15px;
-  background: #d70018;
-  color: #fff;
-  border: none;
-  padding: 8px 20px;
-  border-radius: 20px;
-  cursor: pointer;
-}
-
-/* ================= RESPONSIVE ================= */
-@media (max-width: 1024px) {
-  .layout-grid {
-    grid-template-columns: 200px 1fr;
-  }
-  .grid-container {
-    grid-template-columns: repeat(3, 1fr);
-  }
-}
-
-@media (max-width: 768px) {
-  .layout-grid {
-    display: block;
-  }
-  .sidebar {
-    display: none;
-  }
-  .toolbar {
-    flex-direction: column;
-    align-items: flex-start;
-  }
-  .grid-container {
-    grid-template-columns: repeat(2, 1fr);
-    gap: 10px;
-  }
-  .product-name {
-    font-size: 13px;
-  }
-  .current-price {
-    font-size: 15px;
-  }
-  .hero-title {
-    font-size: 1.5rem;
-  }
-}
+@media (max-width: 900px) { .cat-products { grid-template-columns: repeat(3,1fr); } .pgrid { grid-template-columns: repeat(2,1fr); } .sk-cards { grid-template-columns: repeat(3,1fr); } }
+@media (max-width: 640px) { .cat-products { grid-template-columns: repeat(2,1fr); } .pgrid { grid-template-columns: repeat(2,1fr); gap: 10px; } .sk-cards { grid-template-columns: repeat(2,1fr); } }
 </style>

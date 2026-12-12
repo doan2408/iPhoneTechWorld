@@ -26,6 +26,7 @@ import java.util.Set;
 public interface KhachHangRepository extends JpaRepository<KhachHang,Integer> {
     Optional<KhachHang> findByTaiKhoan(String taiKhoan);
     Optional<KhachHang> findByEmail(String email);
+    Optional<KhachHang> findBySocialId(String socialId);
 
     // KhachHangRepository
     boolean existsByEmail(String email);
@@ -82,7 +83,7 @@ public interface KhachHangRepository extends JpaRepository<KhachHang,Integer> {
     @Query("SELECT k FROM KhachHang k WHERE k.hangThanhVien = :hangKhachHang")
     List<KhachHang> findByHangKhachHang(HangKhachHang hangKhachHang);
 
-    @Query("SELECT k FROM KhachHang k WHERE MONTH(k.ngaySinh) = :month")
+    @Query("SELECT k FROM KhachHang k WHERE EXTRACT(MONTH FROM k.ngaySinh) = :month")
     List<KhachHang> findByMonthOfNgaySinh(@Param("month") int month);
 
     @Query("""

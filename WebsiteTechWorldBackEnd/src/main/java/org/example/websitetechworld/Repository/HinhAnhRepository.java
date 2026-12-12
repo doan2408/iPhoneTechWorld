@@ -14,6 +14,9 @@ import java.util.List;
 public interface HinhAnhRepository extends JpaRepository<HinhAnh, Integer> {
     List<HinhAnh> findByIdSanPhamChiTiet_Id(Integer idSanPhamChiTiet);
 
+    @Query("SELECT ha FROM HinhAnh ha WHERE ha.idSanPhamChiTiet.id IN :spctIds")
+    List<HinhAnh> findByIdSanPhamChiTiet_IdIn(@Param("spctIds") java.util.Collection<Integer> spctIds);
+
     @Transactional
     @Modifying
     @Query("DELETE FROM HinhAnh ha WHERE ha.idSanPhamChiTiet.id = :idSanPhamChiTiet")

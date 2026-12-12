@@ -22,6 +22,7 @@ import org.example.websitetechworld.Services.ClientServices.GioHangClientService
 import org.example.websitetechworld.Services.CommonSerivces.EmailCommonService.EmailServicces;
 import org.example.websitetechworld.Services.CommonSerivces.ThanhToanCommonServices.ThanhToanFactory;
 import org.example.websitetechworld.Services.CommonSerivces.ThanhToanCommonServices.ThanhToanStrategy;
+import org.example.websitetechworld.util.BatchUtils;
 import org.springframework.data.domain.*;
 import org.springframework.stereotype.Service;
 
@@ -51,9 +52,10 @@ public class MyOrderClientServices {
     private final GioHangClientService gioHangClientService;
     private final DanhGiaSanPhamRepository danhGiaSanPhamRepository;
     private final EmailServicces emailServicces;
+    private final HinhAnhRepository hinhAnhRepository;
 
 
-    public MyOrderClientServices(HoaDonRepository hoaDonRepository, ThanhToanFactory thanhToanFactory, HoaDonChiTiet_ImeiAdminServices hoaDonChiTietImeiAdminServices, HoaDonChiTiet_SanPhamAdminServices hoaDonChiTietSanPhamAdminServices, KhachHangRepository khachHangRepository, ChiTietHoaDonClientServices chiTietHoaDonClientServices, ImeiDaBanAdminServices imeiDaBanAdminServices, GioHangClientService gioHangClientService, EmailServicces emailServicces, DanhGiaSanPhamRepository danhGiaSanPhamRepository, ChiTietHoaDonRepository chiTietHoaDonRepository, KhachHangGiamGiaRepository khachHangGiamGiaRepository, ImeiDaBanRepository imeiDaBanRepository, LichSuHoaDonRepository lichSuHoaDonRepository, HoaDonAdminService hoaDonAdminService) {
+    public MyOrderClientServices(HoaDonRepository hoaDonRepository, ThanhToanFactory thanhToanFactory, HoaDonChiTiet_ImeiAdminServices hoaDonChiTietImeiAdminServices, HoaDonChiTiet_SanPhamAdminServices hoaDonChiTietSanPhamAdminServices, KhachHangRepository khachHangRepository, ChiTietHoaDonClientServices chiTietHoaDonClientServices, ImeiDaBanAdminServices imeiDaBanAdminServices, GioHangClientService gioHangClientService, EmailServicces emailServicces, DanhGiaSanPhamRepository danhGiaSanPhamRepository, ChiTietHoaDonRepository chiTietHoaDonRepository, KhachHangGiamGiaRepository khachHangGiamGiaRepository, ImeiDaBanRepository imeiDaBanRepository, LichSuHoaDonRepository lichSuHoaDonRepository, HoaDonAdminService hoaDonAdminService, HinhAnhRepository hinhAnhRepository) {
         this.hoaDonRepository = hoaDonRepository;
         this.thanhToanFactory = thanhToanFactory;
         hoaDonChiTiet_ImeiAdminServices = hoaDonChiTietImeiAdminServices;
@@ -68,6 +70,7 @@ public class MyOrderClientServices {
         this.imeiDaBanRepository = imeiDaBanRepository;
         this.lichSuHoaDonRepository = lichSuHoaDonRepository;
         this.hoaDonAdminService = hoaDonAdminService;
+        this.hinhAnhRepository = hinhAnhRepository;
     }
 
 
@@ -209,9 +212,57 @@ public class MyOrderClientServices {
             int end = Math.min(start + pageSize, filtered.size());
             List<HoaDon> pageContent = start <= end ? filtered.subList(start, end) : new ArrayList<>();
 
-            // Map sang DTO
+            List<Integer> pageHdIds = pageContent.stream().map(HoaDon::getId).toList();
+
+            // 1. Batch fetch chi tiết hóa đơn
+            Map<Integer, List<ChiTietHoaDon>> cthdByHdId = BatchUtils.batchFetchGrouped(
+                    pageHdIds,
+                    batch -> chiTietHoaDonRepository.findByIdHoaDon_IdInWithDetails(batch),
+                    cthd -> cthd.getIdHoaDon() != null ? cthd.getIdHoaDon().getId() : null
+            );
+
+            // 2. Batch fetch lịch sử hóa đơn để lấy ngày nhận hàng
+            Map<Integer, List<LichSuHoaDon>> lsByHdId = BatchUtils.batchFetchGrouped(
+                    pageHdIds,
+                    batch -> lichSuHoaDonRepository.findByIdHoaDon_IdIn(batch),
+                    ls -> ls.getIdHoaDon() != null ? ls.getIdHoaDon().getId() : null
+            );
+
+            // 3. Batch fetch hình ảnh sản phẩm chi tiết
+            List<Integer> spctIds = cthdByHdId.values().stream().flatMap(List::stream)
+                    .map(ChiTietHoaDon::getIdSanPhamChiTiet)
+                    .filter(Objects::nonNull)
+                    .map(SanPhamChiTiet::getId)
+                    .filter(Objects::nonNull)
+                    .distinct()
+                    .toList();
+
+            Map<Integer, String> firstImgBySpctId = new HashMap<>();
+            if (!spctIds.isEmpty()) {
+                Map<Integer, List<HinhAnh>> imgsBySpct = BatchUtils.batchFetchGrouped(
+                        spctIds,
+                        batch -> hinhAnhRepository.findByIdSanPhamChiTiet_IdIn(batch),
+                        ha -> ha.getIdSanPhamChiTiet() != null ? ha.getIdSanPhamChiTiet().getId() : null
+                );
+                imgsBySpct.forEach((spctId, imgs) -> {
+                    if (!imgs.isEmpty()) {
+                        firstImgBySpctId.put(spctId, imgs.getFirst().getUrl());
+                    }
+                });
+            }
+
+            // Map sang DTO không còn query N+1
             List<MyOrderClientResponse> content = pageContent.stream()
-                    .map(order -> myOrderClientMapper.toMyOrderClientResponse(order))
+                    .map(order -> {
+                        List<LichSuHoaDon> lsList = lsByHdId.getOrDefault(order.getId(), Collections.emptyList());
+                        LocalDate ngayNhanHang = lsList.stream()
+                                .filter(ls -> ls.getHanhDong() == HanhDongLichSuHoaDon.COMPLETE)
+                                .findFirst()
+                                .map(LichSuHoaDon::getThoiGianThayDoi)
+                                .orElse(null);
+                        List<ChiTietHoaDon> cthds = cthdByHdId.getOrDefault(order.getId(), Collections.emptyList());
+                        return myOrderClientMapper.toMyOrderClientResponse(order, ngayNhanHang, cthds, firstImgBySpctId);
+                    })
                     .toList();
 
             // Trả về Page với totalElements đúng
@@ -228,23 +279,75 @@ public class MyOrderClientServices {
         Pageable pageable = PageRequest.of(pageNo, pageSize, Sort.by(Sort.Direction.DESC, "ngayThanhToan"));
         Page<HoaDon> lstHoaDon = hoaDonRepository.findByIdKhachHang_Id(userLoginId, pageable);
 
+        // ✅ Batch: thay N×checkDaDanhGiaVaPhanHoi() bằng 1 query GROUP BY cho toàn bộ page
+        List<Integer> hoaDonIds = lstHoaDon.stream().map(HoaDon::getId).collect(Collectors.toList());
+        Map<Integer, boolean[]> reviewMap = new HashMap<>();
+        if (!hoaDonIds.isEmpty()) {
+            List<Object[]> batchResult = danhGiaSanPhamRepository.checkDaDanhGiaVaPhanHoiBatch(hoaDonIds, userLoginId);
+            for (Object[] row : batchResult) {
+                int hdId = ((Number) row[0]).intValue();
+                boolean daDanhGia = row[1] != null && ((Number) row[1]).intValue() == 1;
+                boolean coPhanHoi = row[2] != null && ((Number) row[2]).intValue() == 1;
+                reviewMap.put(hdId, new boolean[]{daDanhGia, coPhanHoi});
+            }
+        }
+
+        // Batch fetch chi tiết hóa đơn
+        Map<Integer, List<ChiTietHoaDon>> cthdByHdId = BatchUtils.batchFetchGrouped(
+                hoaDonIds,
+                batch -> chiTietHoaDonRepository.findByIdHoaDon_IdInWithDetails(batch),
+                cthd -> cthd.getIdHoaDon() != null ? cthd.getIdHoaDon().getId() : null
+        );
+
+        // Batch fetch lịch sử hóa đơn
+        Map<Integer, List<LichSuHoaDon>> lsByHdId = BatchUtils.batchFetchGrouped(
+                hoaDonIds,
+                batch -> lichSuHoaDonRepository.findByIdHoaDon_IdIn(batch),
+                ls -> ls.getIdHoaDon() != null ? ls.getIdHoaDon().getId() : null
+        );
+
+        // Batch fetch hình ảnh
+        List<Integer> spctIds = cthdByHdId.values().stream().flatMap(List::stream)
+                .map(ChiTietHoaDon::getIdSanPhamChiTiet)
+                .filter(Objects::nonNull)
+                .map(SanPhamChiTiet::getId)
+                .filter(Objects::nonNull)
+                .distinct()
+                .toList();
+
+        Map<Integer, String> firstImgBySpctId = new HashMap<>();
+        if (!spctIds.isEmpty()) {
+            Map<Integer, List<HinhAnh>> imgsBySpct = BatchUtils.batchFetchGrouped(
+                    spctIds,
+                    batch -> hinhAnhRepository.findByIdSanPhamChiTiet_IdIn(batch),
+                    ha -> ha.getIdSanPhamChiTiet() != null ? ha.getIdSanPhamChiTiet().getId() : null
+            );
+            imgsBySpct.forEach((spctId, imgs) -> {
+                if (!imgs.isEmpty()) {
+                    firstImgBySpctId.put(spctId, imgs.getFirst().getUrl());
+                }
+            });
+        }
+
         List<MyReviewClientResponse> content = lstHoaDon
                 .stream()
                 .map(hoaDon -> {
-                    MyReviewClientResponse dto = myOrderClientMapper.toMyReviewClientResponse(hoaDon);
-
-                    // Gọi truy vấn kiểm tra đánh giá và phản hồi
-                    Map<String, Boolean> check = danhGiaSanPhamRepository.checkDaDanhGiaVaPhanHoi(hoaDon.getId(), userLoginId);
-
-                    // Xử lý kết quả từ Map
-                    if (check != null && check.containsKey("da_danh_gia") && check.containsKey("co_phan_hoi")) {
-                        dto.setDaDanhGia(check.get("da_danh_gia"));
-                        dto.setCoPhanHoi(check.get("co_phan_hoi"));
+                    List<LichSuHoaDon> lsList = lsByHdId.getOrDefault(hoaDon.getId(), Collections.emptyList());
+                    LocalDate ngayNhanHang = lsList.stream()
+                            .filter(ls -> ls.getHanhDong() == HanhDongLichSuHoaDon.COMPLETE)
+                            .findFirst()
+                            .map(LichSuHoaDon::getThoiGianThayDoi)
+                            .orElse(null);
+                    List<ChiTietHoaDon> cthds = cthdByHdId.getOrDefault(hoaDon.getId(), Collections.emptyList());
+                    MyReviewClientResponse dto = myOrderClientMapper.toMyReviewClientResponse(hoaDon, ngayNhanHang, cthds, firstImgBySpctId);
+                    boolean[] flags = reviewMap.get(hoaDon.getId());
+                    if (flags != null) {
+                        dto.setDaDanhGia(flags[0]);
+                        dto.setCoPhanHoi(flags[1]);
                     } else {
                         dto.setDaDanhGia(false);
                         dto.setCoPhanHoi(false);
                     }
-
                     return dto;
                 })
                 .toList();

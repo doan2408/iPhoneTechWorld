@@ -25,7 +25,9 @@ import java.math.BigDecimal;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
@@ -42,20 +44,32 @@ public class ViDiemServices {
     public BigDecimal diemKhaDungCoHan(Integer idKhachHang) {
         OffsetDateTime now = OffsetDateTime.now(ZoneId.of("Asia/Ho_Chi_Minh"));
 
-        // get all lich su diem CONG con han (chua dung het)
         List<LichSuDiem> listDiemCongConHan = lichSuDiemRepository.findLichSuDiemChuaTru(idKhachHang, LoaiDiem.CONG, now);
+        if (listDiemCongConHan.isEmpty()) {
+            ViDiem viDiem = viDiemRepository.findByIdKhachHang(idKhachHang).get();
+            viDiem.setDiemKhaDung(BigDecimal.ZERO);
+            viDiemRepository.save(viDiem);
+            return BigDecimal.ZERO;
+        }
+
+        // ✅ Batch: thay N lần tongDiemDaTruTheoLichSu() bằng 1 query GROUP BY
+        List<Integer> lichSuIds = listDiemCongConHan.stream().map(LichSuDiem::getId).collect(java.util.stream.Collectors.toList());
+        Map<Integer, BigDecimal> daTruMap = chiTietLichSuDiemRepository.tongDiemDaTruGroupByLichSuId(lichSuIds)
+                .stream()
+                .collect(java.util.stream.Collectors.toMap(
+                        row -> ((Number) row[0]).intValue(),
+                        row -> (BigDecimal) row[1]
+                ));
 
         BigDecimal diemKhaDung = BigDecimal.ZERO;
-
         for (LichSuDiem diem : listDiemCongConHan) {
-            // tong diem da tru tu 1 ban ghi CONG
-            BigDecimal daTru = chiTietLichSuDiemRepository.tongDiemDaTruTheoLichSu(diem.getId());
-            //so diem con co the su dung cua ban ghi
-            BigDecimal diemConLai = diem.getSoDiem().subtract(daTru != null ? daTru : BigDecimal.ZERO);
+            BigDecimal daTru = daTruMap.getOrDefault(diem.getId(), BigDecimal.ZERO);
+            BigDecimal diemConLai = diem.getSoDiem().subtract(daTru);
             if (diemConLai.compareTo(BigDecimal.ZERO) > 0) {
                 diemKhaDung = diemKhaDung.add(diemConLai);
             }
         }
+
         ViDiem viDiem = viDiemRepository.findByIdKhachHang(idKhachHang).get();
         viDiem.setDiemKhaDung(diemKhaDung);
         viDiemRepository.save(viDiem);
@@ -66,25 +80,32 @@ public class ViDiemServices {
         OffsetDateTime now = OffsetDateTime.now(ZoneId.of("Asia/Ho_Chi_Minh"));
         OffsetDateTime sau7Ngay = now.plusDays(7);
 
-        // get all diem CONG con han (con diem)
-        List<LichSuDiem> lichSuDiemConHan = lichSuDiemRepository
-                .findLichSuDiemChuaTru(idKhachHang, LoaiDiem.CONG, now);
+        List<LichSuDiem> lichSuDiemConHan = lichSuDiemRepository.findLichSuDiemChuaTru(idKhachHang, LoaiDiem.CONG, now);
+        if (lichSuDiemConHan.isEmpty()) return BigDecimal.ZERO;
+
+        // Lọc những bản ghi sắp hết hạn trong 7 ngày
+        List<LichSuDiem> sapHetHan = lichSuDiemConHan.stream()
+                .filter(diem -> diem.getHanSuDung() != null
+                        && !diem.getHanSuDung().isBefore(now)
+                        && !diem.getHanSuDung().isAfter(sau7Ngay))
+                .collect(java.util.stream.Collectors.toList());
+        if (sapHetHan.isEmpty()) return BigDecimal.ZERO;
+
+        // ✅ Batch: thay N lần tongDiemDaTruTheoLichSu() bằng 1 query GROUP BY
+        List<Integer> sapHetHanIds = sapHetHan.stream().map(LichSuDiem::getId).collect(java.util.stream.Collectors.toList());
+        Map<Integer, BigDecimal> daTruMap = chiTietLichSuDiemRepository.tongDiemDaTruGroupByLichSuId(sapHetHanIds)
+                .stream()
+                .collect(java.util.stream.Collectors.toMap(
+                        row -> ((Number) row[0]).intValue(),
+                        row -> (BigDecimal) row[1]
+                ));
 
         BigDecimal tongDiemSapHetHan = BigDecimal.ZERO;
-
-        for (LichSuDiem diem : lichSuDiemConHan) {
-            // tinh nhung diem het han trong 7 ngay toi
-            if (diem.getHanSuDung() != null &&
-                    !diem.getHanSuDung().isBefore(now) && // hsd khong duoc truoc ngay hom nay
-                    !diem.getHanSuDung().isAfter(sau7Ngay) // hsd khong duoc sau now + 7days
-            ) {
-                // tong diem da tru tu 1 ban ghi CONG
-                BigDecimal daTru = chiTietLichSuDiemRepository.tongDiemDaTruTheoLichSu(diem.getId());
-                //so diem con co the su dung cua ban ghi
-                BigDecimal diemConLai = diem.getSoDiem().subtract(daTru != null ? daTru : BigDecimal.ZERO);
-                if (diemConLai.compareTo(BigDecimal.ZERO) > 0) {
-                    tongDiemSapHetHan = tongDiemSapHetHan.add(diemConLai);
-                }
+        for (LichSuDiem diem : sapHetHan) {
+            BigDecimal daTru = daTruMap.getOrDefault(diem.getId(), BigDecimal.ZERO);
+            BigDecimal diemConLai = diem.getSoDiem().subtract(daTru);
+            if (diemConLai.compareTo(BigDecimal.ZERO) > 0) {
+                tongDiemSapHetHan = tongDiemSapHetHan.add(diemConLai);
             }
         }
         return tongDiemSapHetHan;

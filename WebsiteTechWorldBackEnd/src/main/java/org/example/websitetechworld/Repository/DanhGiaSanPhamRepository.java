@@ -108,30 +108,30 @@ public interface DanhGiaSanPhamRepository extends JpaRepository<DanhGiaSanPham, 
             phdg.noi_dung AS noi_dung_phan_hoi,
             dg.ngay_danh_gia,
             dg.trang_thai_danh_gia
-        FROM danh_gia_san_pham AS dg
-        JOIN khach_hang AS kh ON kh.id_khach_hang = dg.id_khach_hang
-        JOIN san_pham_chi_tiet AS spct ON spct.id_san_pham_chi_tiet = dg.id_san_pham_chi_tiet
-        JOIN san_pham AS sp ON sp.id_san_pham = spct.id_san_pham
-        JOIN mau_sac AS ms ON ms.id_mau_sac = spct.id_mau
-        JOIN rom AS r ON r.id_rom = spct.id_rom
-        JOIN model_san_pham AS msp ON msp.id_model_san_pham = sp.id_model_san_pham
-        JOIN ram AS ra ON ra.id_ram = msp.id_ram
-        LEFT JOIN phan_hoi_danh_gia AS phdg ON phdg.id_danh_gia = dg.id_danh_gia
+        FROM danh_gia_san_pham dg
+        JOIN khach_hang kh ON kh.id_khach_hang = dg.id_khach_hang
+        JOIN san_pham_chi_tiet spct ON spct.id_san_pham_chi_tiet = dg.id_san_pham_chi_tiet
+        JOIN san_pham sp ON sp.id_san_pham = spct.id_san_pham
+        JOIN mau_sac ms ON ms.id_mau_sac = spct.id_mau
+        JOIN rom r ON r.id_rom = spct.id_rom
+        JOIN model_san_pham msp ON msp.id_model_san_pham = sp.id_model_san_pham
+        JOIN ram ra ON ra.id_ram = msp.id_ram
+        LEFT JOIN phan_hoi_danh_gia phdg ON phdg.id_danh_gia = dg.id_danh_gia
         WHERE (:soSao IS NULL OR dg.so_sao = :soSao)
         AND (:trangThai IS NULL OR dg.trang_thai_danh_gia = :trangThai)
         ORDER BY dg.ngay_danh_gia DESC
     """,
             countQuery = """
         SELECT COUNT(*)
-        FROM danh_gia_san_pham AS dg
-        JOIN khach_hang AS kh ON kh.id_khach_hang = dg.id_khach_hang
-        JOIN san_pham_chi_tiet AS spct ON spct.id_san_pham_chi_tiet = dg.id_san_pham_chi_tiet
-        JOIN san_pham AS sp ON sp.id_san_pham = spct.id_san_pham
-        JOIN mau_sac AS ms ON ms.id_mau_sac = spct.id_mau
-        JOIN rom AS r ON r.id_rom = spct.id_rom
-        JOIN model_san_pham AS msp ON msp.id_model_san_pham = sp.id_model_san_pham
-        JOIN ram AS ra ON ra.id_ram = msp.id_ram
-        LEFT JOIN phan_hoi_danh_gia AS phdg ON phdg.id_danh_gia = dg.id_danh_gia
+        FROM danh_gia_san_pham dg
+        JOIN khach_hang kh ON kh.id_khach_hang = dg.id_khach_hang
+        JOIN san_pham_chi_tiet spct ON spct.id_san_pham_chi_tiet = dg.id_san_pham_chi_tiet
+        JOIN san_pham sp ON sp.id_san_pham = spct.id_san_pham
+        JOIN mau_sac ms ON ms.id_mau_sac = spct.id_mau
+        JOIN rom r ON r.id_rom = spct.id_rom
+        JOIN model_san_pham msp ON msp.id_model_san_pham = sp.id_model_san_pham
+        JOIN ram ra ON ra.id_ram = msp.id_ram
+        LEFT JOIN phan_hoi_danh_gia phdg ON phdg.id_danh_gia = dg.id_danh_gia
         WHERE (:soSao IS NULL OR dg.so_sao = :soSao)
         AND (:trangThai IS NULL OR dg.trang_thai_danh_gia = :trangThai)
     """,
@@ -184,8 +184,8 @@ public interface DanhGiaSanPhamRepository extends JpaRepository<DanhGiaSanPham, 
                         WHEN dgsp.id_danh_gia IS NOT NULL AND dgsp.id_khach_hang = :idKhachHang 
                         THEN 1 ELSE 0 
                      END)
-            THEN CAST(1 AS BIT) 
-            ELSE CAST(0 AS BIT) 
+            THEN 1 
+            ELSE 0 
         END AS da_danh_gia
     FROM chi_tiet_hoa_don cthd
     LEFT JOIN danh_gia_san_pham dgsp 
@@ -204,13 +204,13 @@ public interface DanhGiaSanPhamRepository extends JpaRepository<DanhGiaSanPham, 
                         WHEN dgsp.id_danh_gia IS NOT NULL AND dgsp.id_khach_hang = :idKhachHang 
                         THEN 1 ELSE 0 
                      END)
-            THEN CAST(1 AS BIT) 
-            ELSE CAST(0 AS BIT) 
+            THEN 1 
+            ELSE 0 
         END AS da_danh_gia,
         CASE 
             WHEN COUNT(phdg.id_phan_hoi) > 0 
-            THEN CAST(1 AS BIT) 
-            ELSE CAST(0 AS BIT) 
+            THEN 1 
+            ELSE 0 
         END AS co_phan_hoi
     FROM chi_tiet_hoa_don cthd
     LEFT JOIN danh_gia_san_pham dgsp 
@@ -221,6 +221,38 @@ public interface DanhGiaSanPhamRepository extends JpaRepository<DanhGiaSanPham, 
     """, nativeQuery = true)
     Map<String, Boolean> checkDaDanhGiaVaPhanHoi(@Param("idHoaDon") Integer idHoaDon,
                                                  @Param("idKhachHang") Integer idKhachHang);
+
+    /**
+     * Batch version: kiểm tra đánh giá + phản hồi cho nhiều đơn hàng trong 1 query.
+     * Trả về Object[]{idHoaDon, daDanhGia (bit), coPhanHoi (bit)}
+     */
+    @Query(value = """
+    SELECT
+        cthd.id_hoa_don,
+        CASE
+            WHEN COUNT(cthd.id_chi_tiet_hoa_don) =
+                 SUM(CASE
+                        WHEN dgsp.id_danh_gia IS NOT NULL AND dgsp.id_khach_hang = :idKhachHang
+                        THEN 1 ELSE 0
+                     END)
+            THEN 1
+            ELSE 0
+        END AS da_danh_gia,
+        CASE
+            WHEN COUNT(phdg.id_phan_hoi) > 0
+            THEN 1
+            ELSE 0
+        END AS co_phan_hoi
+    FROM chi_tiet_hoa_don cthd
+    LEFT JOIN danh_gia_san_pham dgsp
+        ON dgsp.id_chi_tiet_hoa_don = cthd.id_chi_tiet_hoa_don
+    LEFT JOIN phan_hoi_danh_gia phdg
+        ON phdg.id_danh_gia = dgsp.id_danh_gia
+    WHERE cthd.id_hoa_don IN (:idHoaDons)
+    GROUP BY cthd.id_hoa_don
+    """, nativeQuery = true)
+    List<Object[]> checkDaDanhGiaVaPhanHoiBatch(@Param("idHoaDons") List<Integer> idHoaDons,
+                                                @Param("idKhachHang") Integer idKhachHang);
 
 
 }

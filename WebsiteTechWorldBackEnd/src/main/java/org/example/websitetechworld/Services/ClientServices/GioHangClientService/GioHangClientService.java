@@ -111,39 +111,40 @@ public class GioHangClientService {
         GioHangClientResponse response = new GioHangClientResponse();
         response.setIdGioHang(gioHang.getId());
         response.setIdKhachHang(gioHang.getIdKhachHang().getId());
+        Integer idKhachHang = gioHang.getIdKhachHang().getId();
         response.setItems(gioHang.getGioHangChiTiets().stream().map(item -> {
             GioHangClientResponse.GioHangChiTietResponse itemDTO = new GioHangClientResponse.GioHangChiTietResponse();
             itemDTO.setIdGioHangChiTiet(item.getId());
-            itemDTO.setIdSanPhamChiTiet(item.getIdSanPhamChiTiet().getId());
-            itemDTO.setMaSanPhamChiTiet(item.getIdSanPhamChiTiet().getMaSanPhamChiTiet());
-            itemDTO.setTenSanPham(item.getIdSanPhamChiTiet().getIdSanPham().getTenSanPham());
+            SanPhamChiTiet spct = item.getIdSanPhamChiTiet();
+            itemDTO.setIdSanPhamChiTiet(spct.getId());
+            itemDTO.setMaSanPhamChiTiet(spct.getMaSanPhamChiTiet());
+            itemDTO.setTenSanPham(spct.getIdSanPham().getTenSanPham());
             itemDTO.setPhienBan(String.format("%s, %s",
-                    item.getIdSanPhamChiTiet().getIdMau().getTenMau(),
-                    item.getIdSanPhamChiTiet().getIdRom().getDungLuong()));
-            itemDTO.setImageUrl(item.getIdSanPhamChiTiet().getHinhAnhs().stream()
+                    spct.getIdMau().getTenMau(),
+                    spct.getIdRom().getDungLuong()));
+            itemDTO.setImageUrl(spct.getHinhAnhs().stream()
                     .findFirst().map(HinhAnh::getUrl).orElse(""));
             itemDTO.setGiaTruocKhuyenMai(item.getGia());
-            itemDTO.setGia(tinhGiaKhuyenMai(item.getIdSanPhamChiTiet().getId(), gioHang.getIdKhachHang().getId()));
+            // ✅ Truyền entity trực tiếp — không re-fetch từ DB
+            itemDTO.setGia(tinhGiaKhuyenMai(spct, idKhachHang));
             itemDTO.setSoLuong(item.getSoLuong());
-            itemDTO.setSoLuongTon(item.getIdSanPhamChiTiet().getSoLuong());
+            itemDTO.setSoLuongTon(spct.getSoLuong());
             itemDTO.setNgayThem(item.getNgayThem());
             return itemDTO;
         }).collect(Collectors.toList()));
         return response;
     }
 
-    private BigDecimal tinhGiaKhuyenMai(Integer idSpct, Integer selectedIdKhachHang) {
+    /**
+     * ✅ Overload: nhận SanPhamChiTiet entity trực tiếp — không re-fetch từ DB.
+     * Thay thế tinhGiaKhuyenMai(Integer idSpct, ...) để tránh N+1.
+     */
+    private BigDecimal tinhGiaKhuyenMai(SanPhamChiTiet spct, Integer selectedIdKhachHang) {
         try {
-            if (idSpct == null) {
+            if (spct == null || spct.getGiaBan() == null) {
                 return BigDecimal.ZERO;
             }
-            SanPhamChiTiet spct = sanPhamChiTietRepository.findById(idSpct)
-                    .orElseThrow(() -> new NotFoundException("Không tìm thấy sản phẩm chi tiết với ID: " + idSpct));
-
             BigDecimal giaGoc = spct.getGiaBan();
-            if (giaGoc == null) {
-                return BigDecimal.ZERO;
-            }
             List<KhuyenMai> danhSachKhuyenMai = spct.getDanhSachKhuyenMai().stream()
                     .map(KhuyenMaiSanPhamChiTiet::getIdKhuyenMai)
                     .toList();
@@ -170,7 +171,7 @@ public class GioHangClientService {
 
             DoiTuongApDung doiTuong = khuyenMai.getDoiTuongApDung();
             if (doiTuong == DoiTuongApDung.ALL) {
-                return tinhGiaKhuyenMai(giaGoc, tyLeGiam);
+                return applyDiscount(giaGoc, tyLeGiam);
             }
             if (selectedIdKhachHang == null || selectedIdKhachHang == 0) {
                 return giaGoc;
@@ -183,13 +184,13 @@ public class GioHangClientService {
                 return giaGoc;
             }
 
-            return tinhGiaKhuyenMai(giaGoc, tyLeGiam);
+            return applyDiscount(giaGoc, tyLeGiam);
         } catch (Exception e) {
-            return BigDecimal.ZERO;
+            return spct != null && spct.getGiaBan() != null ? spct.getGiaBan() : BigDecimal.ZERO;
         }
     }
 
-    private BigDecimal tinhGiaKhuyenMai (BigDecimal giaGoc, BigDecimal tyLeGiam) {
+    private BigDecimal applyDiscount(BigDecimal giaGoc, BigDecimal tyLeGiam) {
         return giaGoc.subtract(giaGoc.multiply(tyLeGiam)).max(BigDecimal.ZERO);
     }
 }

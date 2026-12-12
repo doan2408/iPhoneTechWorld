@@ -1,16 +1,15 @@
 <script lang="ts" setup>
-import { ref, onMounted, computed, watch } from "vue";
-import { useRouter } from "vue-router";
+import { ref, onMounted, computed } from "vue";
+import { useRouter, useRoute } from "vue-router";
 import LoginService from "@/Service/LoginService/Login";
 import { useStore } from "vuex";
 import { ElMessageBox } from "element-plus";
 
 const store = useStore();
-// Biến lưu trạng thái đăng nhập
 const router = useRouter();
+const route = useRoute();
 const isLoggedIn = ref<boolean>(false);
-const user = ref<{ fullName: String } | null>(null); // JSON trả về phải có trường tương ứng (fullName)
-// Kiểm tra trạng thái đăng nhập khi trang được tải
+const user = ref<{ fullName: string; username?: string } | null>(null);
 
 const isAdmin = computed(() => {
   const roles = store.state.roles;
@@ -31,22 +30,19 @@ const isStaff = computed(() => {
       .includes("ROLE_STAFF")
   );
 });
+
 onMounted(async () => {
   try {
     const currentUser = await LoginService.getCurrentUser();
-    store.commit("setUser", currentUser); // Lưu thông tin vào store
-    store.commit("setRoles", currentUser.roles || []); // Lấy thông tin người dùng
-    //user.value chỉ chấp nhận một đối tượng có duy nhất một trường fullName: string, hoặc null
-    user.value = {
-      fullName: currentUser.fullName, // Lưu thông tin người dùng vào biến user
-    };
-    isLoggedIn.value = true; // Đánh dấu người dùng đã đăng nhập
-  } catch (err) {
-    isLoggedIn.value = false; // Người dùng chưa đăng nhập
+    store.commit("setUser", currentUser);
+    store.commit("setRoles", currentUser.roles || []);
+    user.value = { fullName: currentUser.fullName };
+    isLoggedIn.value = true;
+  } catch {
+    isLoggedIn.value = false;
   }
 });
 
-// Xử lý đăng xuất
 const handleLogout = async () => {
   try {
     await ElMessageBox.confirm("Bạn có chắc chắn muốn đăng xuất?", "Xác nhận", {
@@ -54,549 +50,593 @@ const handleLogout = async () => {
       cancelButtonText: "Hủy",
       type: "warning",
     });
-
-    await LoginService.logout(); // Gọi API đăng xuất
+    await LoginService.logout();
     isLoggedIn.value = false;
     localStorage.removeItem("user");
-    router.push("/login"); // Điều hướng về trang đăng nhập
-  } catch (err) {
-    if (err !== "cancel" && err !== "close") {
-      console.error("Lỗi đăng xuất:", err);
-    }
-  }
+    router.push("/login");
+  } catch {}
 };
 
-const showProductMenu = ref(false);
-function toggleProductMenu() {
-  showProductMenu.value = !showProductMenu.value;
-}
+// User avatar initials
+const userInitials = computed(() => {
+  if (!user.value?.fullName) return "A";
+  const parts = user.value.fullName.trim().split(" ");
+  return parts[parts.length - 1]?.charAt(0).toUpperCase() || "A";
+});
 
-const showUsers = ref(false);
-function toggleUserstMenu() {
-  showUsers.value = !showUsers.value;
-}
+// Submenu state
+const openMenus = ref<Record<string, boolean>>({
+  products: false,
+  users: false,
+  orders: false,
+  deals: false,
+  warranty: false,
+});
 
-const showOrders = ref(false);
-function toggleOrderMenu() {
-  showOrders.value = !showOrders.value;
-}
+const toggleMenu = (key: string) => {
+  openMenus.value[key] = !openMenus.value[key];
+};
 
-const showUuDai = ref(false);
-function toggleUuDaiMenu() {
-  showUuDai.value = !showUuDai.value;
-}
-
-const showBaoHanh = ref(false);
-function toggleBaoHanhMenu() {
-  showBaoHanh.value = !showBaoHanh.value;
-}
+// Check active route
+const isActive = (path: string) => route.path.startsWith(path);
 </script>
 
 <template>
-  <div class="admin-sidebar">
-    <div>
-      <div class="logo">
-        <img
-          src="/src/components/images/LogoTechWorld-removebg-preview.png"
-          alt="TechWorld"
-        />
+  <aside class="admin-sidebar">
+    <!-- Logo -->
+    <div class="sidebar-top">
+      <div class="logo-area">
+        <div class="logo-icon">
+          <img
+            src="/src/components/images/LogoTechWorld-removebg-preview.png"
+            alt="TechWorld"
+            class="logo-img"
+            onerror="this.style.display='none'; this.nextElementSibling.style.display='flex'"
+          />
+          <span class="logo-fallback" style="display: none">T</span>
+        </div>
+        <div class="logo-text">
+          <span class="logo-name">TechWorld</span>
+          <span class="logo-role">{{ isAdmin ? "Admin" : "Staff" }}</span>
+        </div>
       </div>
-      <div class="user-info" v-if="isLoggedIn">
-        <router-link to="/admin/staff/infor">
-          <span class="username"
-            ><i class="bi-person-lines-fill"></i> {{ user?.fullName }}</span
-          >
-        </router-link>
+    </div>
+
+    <!-- User card -->
+    <div class="user-card" v-if="isLoggedIn">
+      <router-link to="/admin/staff/infor" class="user-link">
+        <div class="user-avatar">{{ userInitials }}</div>
+        <div class="user-info">
+          <span class="user-name">{{ user?.fullName }}</span>
+          <span class="user-tag">{{ isAdmin ? "Quản trị viên" : "Nhân viên" }}</span>
+        </div>
+        <i class="bi bi-chevron-right user-arrow"></i>
+      </router-link>
+    </div>
+
+    <!-- Navigation -->
+    <nav class="sidebar-nav">
+
+      <!-- Dashboard / Thống kê -->
+      <router-link to="/admin/statistical" class="nav-item" :class="{ active: isActive('/admin/statistical') }">
+        <span class="nav-icon">📊</span>
+        <span class="nav-label">Thống kê</span>
+      </router-link>
+
+      <!-- Bán hàng -->
+      <router-link to="/admin/ban-hang" class="nav-item" :class="{ active: isActive('/admin/ban-hang') }">
+        <span class="nav-icon">🛒</span>
+        <span class="nav-label">Bán hàng</span>
+      </router-link>
+
+      <!-- Banner -->
+      <router-link to="/admin/banner" class="nav-item" :class="{ active: isActive('/admin/banner') }">
+        <span class="nav-icon">🖼️</span>
+        <span class="nav-label">Quản lý Banner</span>
+      </router-link>
+
+      <!-- Section: Sản phẩm -->
+      <div class="nav-section-label">Quản lý</div>
+
+      <!-- Sản phẩm (Submenu) -->
+      <div class="nav-group">
+        <button
+          class="nav-item nav-toggle"
+          :class="{ active: isActive('/admin/products') || isActive('/admin/xuatXu') || isActive('/admin/rom') || isActive('/admin/ram') || isActive('/admin/pin') || isActive('/admin/mauSac') || isActive('/admin/loai') || openMenus.products }"
+          @click="toggleMenu('products')"
+        >
+          <span class="nav-icon">📱</span>
+          <span class="nav-label">Sản phẩm</span>
+          <i class="nav-chevron bi" :class="openMenus.products ? 'bi-chevron-down' : 'bi-chevron-right'"></i>
+        </button>
+        <transition name="submenu-slide">
+          <div v-show="openMenus.products" class="submenu">
+            <router-link to="/admin/products" class="sub-item">Danh sách sản phẩm</router-link>
+            <router-link to="/admin/xuatXu" class="sub-item">Xuất xứ</router-link>
+            <router-link to="/admin/rom" class="sub-item">ROM</router-link>
+            <router-link to="/admin/ram" class="sub-item">RAM</router-link>
+            <router-link to="/admin/pin" class="sub-item">Pin</router-link>
+            <router-link to="/admin/mauSac" class="sub-item">Màu sắc</router-link>
+            <router-link to="/admin/nhaCungCap" class="sub-item">Nhà cung cấp</router-link>
+            <router-link to="/admin/manHinh" class="sub-item">Màn hình</router-link>
+            <router-link to="/admin/loai" class="sub-item">Loại sản phẩm</router-link>
+            <router-link to="/admin/imei" class="sub-item">IMEI</router-link>
+            <router-link to="/admin/heDieuHanh" class="sub-item">Hệ điều hành</router-link>
+            <router-link to="/admin/cpu" class="sub-item">CPU</router-link>
+            <router-link to="/admin/cameraTruoc" class="sub-item">Camera trước</router-link>
+            <router-link to="/admin/cameraSau" class="sub-item">Camera sau</router-link>
+          </div>
+        </transition>
       </div>
 
-      <nav>
-        <ul>
-          <!-- <li><router-link to="/admin/dashboard">Dashboard</router-link></li> -->
+      <!-- Người dùng (chỉ Admin) -->
+      <div class="nav-group" v-if="isAdmin">
+        <button
+          class="nav-item nav-toggle"
+          :class="{ active: isActive('/admin/staff') || isActive('/admin/client') || openMenus.users }"
+          @click="toggleMenu('users')"
+        >
+          <span class="nav-icon">👥</span>
+          <span class="nav-label">Người dùng</span>
+          <i class="nav-chevron bi" :class="openMenus.users ? 'bi-chevron-down' : 'bi-chevron-right'"></i>
+        </button>
+        <transition name="submenu-slide">
+          <div v-show="openMenus.users" class="submenu">
+            <router-link to="/admin/staff" class="sub-item">Nhân viên</router-link>
+            <router-link to="/admin/client" class="sub-item">Khách hàng</router-link>
+          </div>
+        </transition>
+      </div>
 
-          <li>
-            <router-link to="/admin/statistical" class="icon stats-icon"
-              >Thống Kê
-            </router-link>
-          </li>
+      <!-- KH (chỉ Staff) -->
+      <router-link v-if="isStaff && !isAdmin" to="/admin/client" class="nav-item" :class="{ active: isActive('/admin/client') }">
+        <span class="nav-icon">👤</span>
+        <span class="nav-label">Khách hàng</span>
+      </router-link>
 
-          <li><router-link to="/admin/ban-hang">Bán hàng</router-link></li>
+      <!-- Hóa đơn -->
+      <div class="nav-group">
+        <button
+          class="nav-item nav-toggle"
+          :class="{ active: isActive('/admin/bill') || isActive('/admin/handle') || openMenus.orders }"
+          @click="toggleMenu('orders')"
+        >
+          <span class="nav-icon">🧾</span>
+          <span class="nav-label">Hóa đơn</span>
+          <i class="nav-chevron bi" :class="openMenus.orders ? 'bi-chevron-down' : 'bi-chevron-right'"></i>
+        </button>
+        <transition name="submenu-slide">
+          <div v-show="openMenus.orders" class="submenu">
+            <router-link to="/admin/bill" class="sub-item">Danh sách hóa đơn</router-link>
+            <router-link to="/admin/handle" class="sub-item">Yêu cầu xử lý</router-link>
+          </div>
+        </transition>
+      </div>
 
-          <!-- Quản lý sản phẩm có submenu -->
-          <li @click="toggleProductMenu" class="menu-toggle">
-            Quản lý sản phẩm
-            <i
-              :class="
-                showProductMenu ? 'bi bi-chevron-down' : 'bi bi-chevron-right'
-              "
-            ></i>
-          </li>
-          <ul v-if="showProductMenu" class="submenu">
-            <li><router-link to="/admin/products">Sản phẩm</router-link></li>
-            <li><router-link to="/admin/xuatXu">Xuất xứ</router-link></li>
-            <li><router-link to="/admin/rom">Rom</router-link></li>
-            <li><router-link to="/admin/ram">Ram</router-link></li>
-            <li><router-link to="/admin/pin">Pin</router-link></li>
-            <li><router-link to="/admin/mauSac">Màu sắc</router-link></li>
-            <li>
-              <router-link to="/admin/nhaCungCap">Nhà cung cấp</router-link>
-            </li>
-            <li><router-link to="/admin/manHinh">Màn hình</router-link></li>
-            <li><router-link to="/admin/loai">Loại</router-link></li>
-            <li><router-link to="/admin/imei">Imei</router-link></li>
-            <li>
-              <router-link to="/admin/heDieuHanh">Hệ điều hành</router-link>
-            </li>
-            <li><router-link to="/admin/cpu">Cpu</router-link></li>
-            <li>
-              <router-link to="/admin/cameraTruoc">Camera trước</router-link>
-            </li>
-            <li><router-link to="/admin/cameraSau">Camera sau</router-link></li>
-            <!-- <li>
-              <router-link to="/admin/products/add">Thêm sản phẩm</router-link>
-            </li>
-            <li><router-link to="/admin/categories">Danh mục</router-link></li> -->
-          </ul>
+      <!-- Ưu đãi -->
+      <div class="nav-group">
+        <button
+          class="nav-item nav-toggle"
+          :class="{ active: isActive('/admin/promotions') || isActive('/admin/voucher') || openMenus.deals }"
+          @click="toggleMenu('deals')"
+        >
+          <span class="nav-icon">🎁</span>
+          <span class="nav-label">Ưu đãi</span>
+          <i class="nav-chevron bi" :class="openMenus.deals ? 'bi-chevron-down' : 'bi-chevron-right'"></i>
+        </button>
+        <transition name="submenu-slide">
+          <div v-show="openMenus.deals" class="submenu">
+            <router-link to="/admin/promotions" class="sub-item">Khuyến mãi sản phẩm</router-link>
+            <router-link to="/admin/voucher" class="sub-item">Phiếu giảm giá</router-link>
+          </div>
+        </transition>
+      </div>
 
-          <li @click="toggleUserstMenu" v-if="isAdmin" class="menu-toggle">
-            Quản lý người dùng
-            <i
-              :class="showUsers ? 'bi bi-chevron-down' : 'bi bi-chevron-right'"
-            ></i>
-          </li>
-          <ul v-if="showUsers" class="submenu">
-            <li>
-              <router-link to="/admin/staff">Quản lý nhân viên</router-link>
-            </li>
-            <li>
-              <router-link to="/admin/client">Quản lý khách hàng</router-link>
-            </li>
-          </ul>
+      <!-- Đánh giá -->
+      <router-link to="/admin/danhGiaSanPham" class="nav-item" :class="{ active: isActive('/admin/danhGiaSanPham') }">
+        <span class="nav-icon">⭐</span>
+        <span class="nav-label">Đánh giá</span>
+      </router-link>
 
-          <li>
-            <router-link v-if="isStaff" to="/admin/client"
-              >Quản lý khách hàng</router-link
-            >
-          </li>
+      <!-- Bảo hành -->
+      <div class="nav-group">
+        <button
+          class="nav-item nav-toggle"
+          :class="{ active: isActive('/admin/warranty') || openMenus.warranty }"
+          @click="toggleMenu('warranty')"
+        >
+          <span class="nav-icon">🔧</span>
+          <span class="nav-label">Bảo hành</span>
+          <i class="nav-chevron bi" :class="openMenus.warranty ? 'bi-chevron-down' : 'bi-chevron-right'"></i>
+        </button>
+        <transition name="submenu-slide">
+          <div v-show="openMenus.warranty" class="submenu">
+            <router-link to="/admin/warranty-type" class="sub-item">Loại bảo hành</router-link>
+            <router-link to="/admin/warranty" class="sub-item">Quản lý bảo hành</router-link>
+            <router-link to="/admin/warranty-request" class="sub-item">Yêu cầu bảo hành</router-link>
+          </div>
+        </transition>
+      </div>
 
-          <li @click="toggleOrderMenu" class="menu-toggle">
-            Quản lý hóa đơn
-            <i
-              :class="showOrders ? 'bi bi-chevron-down' : 'bi bi-chevron-right'"
-            ></i>
-          </li>
-          <ul v-if="showOrders" class="submenu">
-            <li><router-link to="/admin/bill">Quản lý hóa đơn</router-link></li>
-            <li>
-              <router-link to="/admin/handle">Quản lý yêu cầu</router-link>
-            </li>
-          </ul>
+      <!-- Live Stream -->
+      <a href="/admin/live-stream" target="_blank" class="nav-item">
+        <span class="nav-icon">🔴</span>
+        <span class="nav-label">Mở Live Stream</span>
+        <i class="bi bi-box-arrow-up-right nav-external"></i>
+      </a>
 
-          <li @click="toggleUuDaiMenu" class="menu-toggle">
-            Quản lý ưu đãi
-            <i
-              :class="showUuDai ? 'bi bi-chevron-down' : 'bi bi-chevron-right'"
-            ></i>
-          </li>
-          <ul v-if="showUuDai" class="submenu">
-            <li>
-              <router-link to="/admin/promotions"
-                >Khuyến mãi sản phẩm</router-link
-              >
-            </li>
-            <li>
-              <router-link to="/admin/voucher">Phiếu giảm giá</router-link>
-            </li>
-          </ul>
+    </nav>
 
-          <li>
-            <router-link to="/admin/danhGiaSanPham"
-              >Quản lý đánh giá</router-link
-            >
-          </li>
-
-          <li @click="toggleBaoHanhMenu" class="menu-toggle">
-            Quản lý bảo hành
-            <i
-              :class="
-                showBaoHanh ? 'bi bi-chevron-down' : 'bi bi-chevron-right'
-              "
-            ></i>
-          </li>
-          <ul v-if="showBaoHanh" class="submenu">
-            <li>
-              <router-link to="/admin/warranty-type">Loại bảo hành</router-link>
-            </li>
-            <li>
-              <router-link to="/admin/warranty">Quản lý bảo hành</router-link>
-            </li>
-            <li>
-              <router-link to="/admin/warranty-request"
-                >Yêu cầu bảo hành</router-link
-              >
-            </li>
-          </ul>
-
-          <li>
-            <router-link to="/admin/live-stream" target="_blank"
-              >Mở live Stream</router-link
-            >
-          </li>
-        </ul>
-      </nav>
+    <!-- Bottom -->
+    <div class="sidebar-bottom">
+      <div class="divider"></div>
+      <button v-if="isLoggedIn" class="logout-btn" @click="handleLogout">
+        <span class="logout-icon">
+          <i class="bi bi-box-arrow-right"></i>
+        </span>
+        <span>Đăng xuất</span>
+      </button>
+      <router-link v-else to="/login" class="logout-btn login">
+        <span class="logout-icon"><i class="bi bi-box-arrow-in-right"></i></span>
+        <span>Đăng nhập</span>
+      </router-link>
     </div>
-
-    <!-- Nút đăng xuất luôn ở cuối -->
-    <div class="logout-section" v-if="isLoggedIn">
-      <a href="#" @click.prevent="handleLogout">Đăng xuất</a>
-    </div>
-    <div class="logout-section" v-if="!isLoggedIn">
-      <router-link to="/login" @click.prevent="handleLogout"
-        >Đăng nhập</router-link
-      >
-    </div>
-  </div>
+  </aside>
 </template>
 
 <style scoped>
+/* ============================================================
+   APPLE-STYLE ADMIN SIDEBAR
+   ============================================================ */
 .admin-sidebar {
-  width: 220px;
+  width: 260px;
   height: 100vh;
-  background: linear-gradient(
-    135deg,
-    #1e3a8a 0%,
-    #3b82f6 30%,
-    #1e40af 70%,
-    #1e3a8a 100%
-  );
-  color: white;
+  background: #1c1c1e;
+  color: #f5f5f7;
   position: fixed;
   top: 0;
   left: 0;
   display: flex;
   flex-direction: column;
-  justify-content: space-between;
-  padding: 20px;
-  box-shadow: 4px 0 15px rgba(59, 130, 246, 0.3);
-  backdrop-filter: blur(10px);
-  border-right: 1px solid rgba(147, 197, 253, 0.3);
+  padding: 0;
+  box-shadow: 1px 0 0 rgba(255, 255, 255, 0.06);
   overflow-y: auto;
+  overflow-x: hidden;
+  z-index: 100;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.1) transparent;
 }
 
-/* Hiệu ứng sao nhỏ cho sidebar */
-.admin-sidebar::before {
-  content: "";
-  position: absolute;
+.admin-sidebar::-webkit-scrollbar { width: 4px; }
+.admin-sidebar::-webkit-scrollbar-track { background: transparent; }
+.admin-sidebar::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.12);
+  border-radius: 2px;
+}
+
+/* --- Logo --- */
+.sidebar-top {
+  padding: 20px 20px 16px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+  position: sticky;
   top: 0;
-  left: 0;
-  width: 100%;
-  height: 100%;
-  background-image: radial-gradient(
-      1px 1px at 20px 30px,
-      rgba(255, 255, 255, 0.6),
-      transparent
-    ),
-    radial-gradient(1px 1px at 40px 70px, rgba(147, 197, 253, 0.5), transparent),
-    radial-gradient(1px 1px at 90px 40px, rgba(255, 255, 255, 0.7), transparent),
-    radial-gradient(
-      1px 1px at 130px 80px,
-      rgba(191, 219, 254, 0.6),
-      transparent
-    ),
-    radial-gradient(
-      1px 1px at 160px 120px,
-      rgba(255, 255, 255, 0.5),
-      transparent
-    );
-  background-repeat: repeat;
-  background-size: 200px 150px;
-  animation: sidebarStars 6s ease-in-out infinite alternate;
-  pointer-events: none;
-  z-index: 0;
+  z-index: 10;
+  background: #1c1c1e;
+  flex-shrink: 0;
 }
 
-@keyframes sidebarStars {
-  0% {
-    opacity: 0.5;
-  }
-
-  100% {
-    opacity: 0.8;
-  }
+.logo-area {
+  display: flex;
+  align-items: center;
+  gap: 12px;
 }
 
-.logo {
-  text-align: center;
-  margin-bottom: 10px;
-  padding: 5px;
-  background: rgba(255, 255, 255, 0.1);
-  border-radius: 100px;
-  backdrop-filter: blur(10px);
-  border: 1px solid rgba(255, 255, 255, 0.2);
-  position: relative;
-  z-index: 1;
-  transition: all 0.3s ease;
-}
-
-.logo:hover {
-  background: rgba(255, 255, 255, 0.15);
-  transform: translateY(-2px);
-  box-shadow: 0 5px 20px rgba(147, 197, 253, 0.3);
-}
-
-.logo img {
-  max-width: 100%;
-  height: auto;
-  max-height: 70px;
+.logo-icon {
+  width: 40px;
+  height: 40px;
+  background: rgba(255, 255, 255, 0.08);
   border-radius: 10px;
-  transition: all 0.3s ease;
-  filter: drop-shadow(0 2px 8px rgba(0, 0, 0, 0.2));
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.1);
 }
 
-.logo img:hover {
-  transform: scale(1.05);
-  filter: drop-shadow(0 4px 12px rgba(147, 197, 253, 0.4));
+.logo-img {
+  width: 32px;
+  height: 32px;
+  object-fit: contain;
 }
 
-/* Nếu không có ảnh, hiển thị placeholder */
-.logo:empty::before {
-  content: "TechWorld";
-  display: block;
+.logo-fallback {
   font-size: 18px;
   font-weight: 800;
-  color: #f1f5f9;
-  text-shadow: 0 2px 4px rgba(0, 0, 0, 0.3);
-  letter-spacing: 2px;
-  background: linear-gradient(135deg, #ffffff 0%, #ffffff 50%, #ffffff 100%);
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
-  background-clip: text;
-  padding: 15px 0;
+  color: #0071e3;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+}
+
+.logo-text {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.logo-name {
+  font-size: 16px;
+  font-weight: 700;
+  color: #f5f5f7;
+  letter-spacing: -0.3px;
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", sans-serif;
+}
+
+.logo-role {
+  font-size: 11px;
+  color: rgba(255, 255, 255, 0.4);
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
+}
+
+/* --- User Card --- */
+.user-card {
+  margin: 12px 16px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 12px;
+  overflow: hidden;
+  transition: background 0.2s ease;
+}
+
+.user-card:hover { background: rgba(255, 255, 255, 0.08); }
+
+.user-link {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 14px;
+  text-decoration: none;
+  color: inherit;
+}
+
+.user-avatar {
+  width: 34px;
+  height: 34px;
+  background: linear-gradient(135deg, #0071e3, #00a1ff);
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 14px;
+  font-weight: 700;
+  color: white;
+  flex-shrink: 0;
 }
 
 .user-info {
-  margin-bottom: 20px;
-  border-bottom: 1px solid rgba(147, 197, 253, 0.4);
-  padding-bottom: 15px;
-  position: relative;
-  z-index: 1;
-  background: rgba(255, 255, 255, 0.15);
-  border-radius: 10px;
-  padding: 15px;
-  backdrop-filter: blur(10px);
-}
-
-.username {
-  text-decoration: none;
-  color: #f1f5f9;
-  font-weight: 600;
-  font-size: 14px;
-}
-
-.username:hover {
-  text-decoration: none;
-}
-
-.user-info a {
-  text-decoration: none;
-}
-
-.user-info a:hover {
-  text-decoration: none;
-}
-
-nav {
-  position: relative;
-  z-index: 1;
-}
-
-nav ul {
-  list-style-type: none;
-  padding: 0;
-  margin: 0;
-}
-
-nav li {
-  margin: 6px 0;
-  /* Giảm margin */
-}
-
-nav a {
-  color: #f1f5f9;
-  text-decoration: none;
-  padding: 8px 12px;
-  /* Giảm padding */
-  border-radius: 8px;
-  display: block;
-  transition: all 0.3s ease;
-  background: rgba(255, 255, 255, 0.1);
-  border: 1px solid rgba(255, 255, 255, 0.2);
-  font-size: 13px;
-  /* Giảm font size */
-}
-
-nav a:hover {
-  background: rgba(147, 197, 253, 0.3);
-  color: white;
-  transform: translateX(5px);
-  box-shadow: 0 3px 10px rgba(147, 197, 253, 0.4);
-}
-
-nav a.router-link-exact-active {
-  font-weight: bold;
-  background: linear-gradient(135deg, #2563eb 0%, #60a5fa 100%);
-  color: white;
-  box-shadow: 0 3px 15px rgba(96, 165, 250, 0.5);
-}
-
-.logout-section {
-  border-top: 1px solid rgba(147, 197, 253, 0.4);
-  padding-top: 15px;
-  position: relative;
-  z-index: 1;
-}
-
-.logout-section a,
-.logout-section router-link {
-  color: white;
-  text-decoration: none;
-  padding: 8px 12px;
-  /* Giảm padding */
-  border-radius: 8px;
-  display: block;
-  transition: all 0.3s ease;
-  background: rgba(239, 68, 68, 0.8);
-  text-align: center;
-  font-weight: 600;
-  font-size: 13px;
-  /* Giảm font size */
-}
-
-.logout-section a:hover {
-  background: rgba(220, 38, 38, 0.9);
-  transform: translateY(-2px);
-  box-shadow: 0 5px 15px rgba(239, 68, 68, 0.5);
-}
-
-.menu-toggle {
-  cursor: pointer;
   display: flex;
-  justify-content: space-between;
-  align-items: center;
-  font-weight: 600;
-  padding: 8px 12px;
-  /* Giảm padding */
-  border-radius: 8px;
-  background: rgba(255, 255, 255, 0.15);
-  border: 1px solid rgba(255, 255, 255, 0.25);
-  transition: all 0.3s ease;
-  color: #f1f5f9;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+}
+
+.user-name {
   font-size: 13px;
-  /* Giảm font size */
+  font-weight: 600;
+  color: #f5f5f7;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
-.menu-toggle:hover {
-  background: rgba(147, 197, 253, 0.25);
-  transform: translateX(3px);
-  box-shadow: 0 3px 10px rgba(147, 197, 253, 0.3);
+.user-tag {
+  font-size: 11px;
+  color: rgba(255, 255, 255, 0.4);
 }
 
-.menu-toggle i {
-  transition: transform 0.3s ease;
-  color: #dbeafe;
+.user-arrow {
+  font-size: 10px;
+  color: rgba(255, 255, 255, 0.25);
+}
+
+/* --- Nav --- */
+.sidebar-nav {
+  flex: 1;
+  padding: 8px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.nav-section-label {
+  font-size: 10.5px;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.3);
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  padding: 14px 8px 4px;
+}
+
+/* Nav Items */
+.nav-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 12px;
+  border-radius: 10px;
+  font-size: 13.5px;
+  font-weight: 500;
+  color: rgba(255, 255, 255, 0.65);
+  text-decoration: none;
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  width: 100%;
+  text-align: left;
+  transition: all 0.18s ease;
+  position: relative;
+  letter-spacing: -0.1px;
+}
+
+.nav-item:hover {
+  background: rgba(255, 255, 255, 0.07);
+  color: #f5f5f7;
+}
+
+.nav-item.active {
+  background: rgba(0, 113, 227, 0.2);
+  color: #4db8ff;
+}
+
+.nav-item.active .nav-icon { filter: none; }
+
+.nav-icon {
+  font-size: 16px;
+  width: 20px;
+  text-align: center;
   flex-shrink: 0;
-  margin-left: 8px;
-  font-size: 12px;
-  /* Giảm font size cho icon */
 }
+
+.nav-label { flex: 1; }
+
+.nav-chevron {
+  font-size: 11px;
+  color: rgba(255, 255, 255, 0.25);
+  transition: transform 0.2s ease;
+  margin-left: auto;
+}
+
+.nav-external {
+  font-size: 11px;
+  color: rgba(255, 255, 255, 0.25);
+  margin-left: auto;
+}
+
+.nav-badge {
+  font-size: 9px;
+  font-weight: 700;
+  padding: 2px 6px;
+  border-radius: 6px;
+  letter-spacing: 0.3px;
+  text-transform: uppercase;
+  margin-left: auto;
+}
+
+.nav-badge.new {
+  background: rgba(0, 185, 107, 0.2);
+  color: #00b96b;
+}
+
+/* Submenu */
+.nav-group { display: flex; flex-direction: column; }
 
 .submenu {
-  padding-left: 15px;
-  background: linear-gradient(
-    135deg,
-    rgba(59, 130, 246, 0.4) 0%,
-    rgba(96, 165, 250, 0.3) 100%
-  );
-  margin-top: 5px;
-  border-left: 3px solid #60a5fa;
-  border-radius: 10px;
-  padding: 8px 12px;
-  /* Giảm padding */
-  backdrop-filter: blur(5px);
-  animation: slideDown 0.3s ease-out;
+  padding: 4px 0 4px 32px;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
 }
 
-@keyframes slideDown {
-  from {
-    opacity: 0;
-    transform: translateY(-10px);
-  }
-
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-.submenu li {
-  margin: 4px 0;
-  /* Giảm margin */
-}
-
-.submenu a {
-  color: #f1f5f9;
+.sub-item {
+  display: block;
+  padding: 7px 12px;
+  border-radius: 8px;
+  font-size: 13px;
+  color: rgba(255, 255, 255, 0.45);
   text-decoration: none;
-  padding: 6px 10px;
-  /* Giảm padding */
-  font-size: 12px;
-  /* Giảm font size */
-  background: rgba(255, 255, 255, 0.1);
+  transition: all 0.18s ease;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
-.submenu a:hover {
-  background: rgba(255, 255, 255, 0.2);
-  color: white;
+.sub-item:hover {
+  background: rgba(255, 255, 255, 0.06);
+  color: rgba(255, 255, 255, 0.8);
 }
 
-.submenu a.router-link-exact-active {
-  font-weight: bold;
-  background: rgba(96, 165, 250, 0.5);
-  color: white;
+.sub-item.router-link-exact-active {
+  color: #4db8ff;
+  background: rgba(0, 113, 227, 0.12);
+  font-weight: 600;
 }
 
-/* Content container */
-.content-container {
-  margin-left: 220px;
-  padding: 20px;
-  width: calc(100% - 220px);
-  box-sizing: border-box;
-  min-height: 100vh;
-  background: rgba(255, 255, 255, 0.02);
+/* Submenu transition */
+.submenu-slide-enter-active,
+.submenu-slide-leave-active {
+  transition: all 0.25s ease;
+  overflow: hidden;
 }
 
-.table {
+.submenu-slide-enter-from,
+.submenu-slide-leave-to {
+  max-height: 0;
+  opacity: 0;
+}
+
+.submenu-slide-enter-to,
+.submenu-slide-leave-from {
+  max-height: 600px;
+  opacity: 1;
+}
+
+/* --- Bottom --- */
+.sidebar-bottom {
+  padding: 12px 12px 16px;
+}
+
+.divider {
+  height: 1px;
+  background: rgba(255, 255, 255, 0.06);
+  margin-bottom: 12px;
+}
+
+.logout-btn {
+  display: flex;
+  align-items: center;
+  gap: 10px;
   width: 100%;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: rgba(255, 69, 58, 0.12);
+  border: 1px solid rgba(255, 69, 58, 0.15);
+  color: #ff453a;
+  font-size: 13.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  text-decoration: none;
+  text-align: left;
 }
 
-/* Responsive */
+.logout-btn.login {
+  background: rgba(0, 113, 227, 0.12);
+  border-color: rgba(0, 113, 227, 0.2);
+  color: #4db8ff;
+}
+
+.logout-btn:hover {
+  background: rgba(255, 69, 58, 0.2);
+  border-color: rgba(255, 69, 58, 0.3);
+}
+
+.logout-btn.login:hover {
+  background: rgba(0, 113, 227, 0.2);
+}
+
+.logout-icon {
+  font-size: 16px;
+  display: flex;
+  align-items: center;
+}
+
+/* --- Responsive --- */
 @media screen and (max-width: 768px) {
-  .admin-sidebar {
-    width: 180px;
-  }
-
-  .content-container {
-    margin-left: 180px;
-    width: calc(100% - 180px);
-  }
-
-  .menu-toggle {
-    font-size: 12px;
-    padding: 6px 10px;
-  }
-
-  .submenu a {
-    font-size: 11px;
-    padding: 5px 8px;
-  }
+  .admin-sidebar { width: 220px; }
 }
 
 @media screen and (max-width: 480px) {
@@ -605,31 +645,5 @@ nav a.router-link-exact-active {
     width: 100%;
     height: auto;
   }
-
-  .content-container {
-    margin-left: 0;
-    width: 100%;
-  }
 }
-
-/* Scrollbar styling */
-.admin-sidebar::-webkit-scrollbar {
-  width: 6px;
-}
-
-.admin-sidebar::-webkit-scrollbar-track {
-  background: rgba(255, 255, 255, 0.1);
-  border-radius: 3px;
-}
-
-.admin-sidebar::-webkit-scrollbar-thumb {
-  background: rgba(147, 197, 253, 0.6);
-  border-radius: 3px;
-}
-
-.admin-sidebar::-webkit-scrollbar-thumb:hover {
-  background: rgba(147, 197, 253, 0.8);
-}
-
-/* Thông KêKê */
 </style>

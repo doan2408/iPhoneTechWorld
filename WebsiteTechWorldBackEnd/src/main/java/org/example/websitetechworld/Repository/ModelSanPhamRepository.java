@@ -23,7 +23,7 @@ public interface ModelSanPhamRepository extends JpaRepository<ModelSanPham, Inte
         msp.id_ram AS idRam,
         msp.id_xuat_xu AS idXuatXu
     FROM model_san_pham msp
-        LEFT JOIN ram AS r ON r.id_ram = msp.id_ram
+        LEFT JOIN ram r ON r.id_ram = msp.id_ram
         LEFT JOIN xuat_xu xx ON xx.id_xuat_xu = msp.id_xuat_xu
         LEFT JOIN loai l ON l.id_loai = msp.id_loai
      ORDER BY msp.id_model_san_pham DESC
@@ -101,8 +101,16 @@ public interface ModelSanPhamRepository extends JpaRepository<ModelSanPham, Inte
 
     boolean existsByIdModelSanPham(Integer tenModel);
 
-    @Query(value = "select md from ModelSanPham md " +
-            "where md.trangThaiSanPhamModel =:trangThai")
-    List<ModelSanPham> findAllByStatus(@Param("trangThai")TrangThaiSanPhamModel trangThaiSanPhamModel);
+    @Query(value = "SELECT DISTINCT md FROM ModelSanPham md " +
+            "LEFT JOIN FETCH md.idRam " +
+            "LEFT JOIN FETCH md.idManHinh " +
+            "LEFT JOIN FETCH md.idHeDieuHanh " +
+            "LEFT JOIN FETCH md.idPin " +
+            "LEFT JOIN FETCH md.idCpu " +
+            "LEFT JOIN FETCH md.idCameraTruoc " +
+            "LEFT JOIN FETCH md.idXuatXu " +
+            "LEFT JOIN FETCH md.idLoai " +
+            "WHERE md.trangThaiSanPhamModel = :trangThai")
+    List<ModelSanPham> findAllByStatus(@Param("trangThai") TrangThaiSanPhamModel trangThaiSanPhamModel);
 
 }

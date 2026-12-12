@@ -74,4 +74,35 @@ public class ChiTietHoaDonAdminResponse {
         return chiTietHoaDonAdminResponse;
     }
 
+    public static ChiTietHoaDonAdminResponse convertDto(
+            ChiTietHoaDon chiTietHoaDon,
+            List<String> imeis,
+            String imageUrl
+    ) {
+        ChiTietHoaDonAdminResponse chiTietHoaDonAdminResponse = new ChiTietHoaDonAdminResponse();
+        chiTietHoaDonAdminResponse.setIdHoaDonChiTiet(chiTietHoaDon.getId());
+        if (chiTietHoaDon.getIdHoaDon() != null) {
+            chiTietHoaDonAdminResponse.setIdHoaDon(chiTietHoaDon.getIdHoaDon().getId());
+            chiTietHoaDonAdminResponse.setMaHoaDon(chiTietHoaDon.getIdHoaDon().getMaHoaDon());
+        }
+        if (chiTietHoaDon.getIdSanPhamChiTiet() != null) {
+            chiTietHoaDonAdminResponse.setIdSanPhamChiTiet(chiTietHoaDon.getIdSanPhamChiTiet().getId());
+            chiTietHoaDonAdminResponse.setMaSanPhamChiTiet(chiTietHoaDon.getIdSanPhamChiTiet().getMaSanPhamChiTiet());
+            chiTietHoaDonAdminResponse.setDanhSachImei(imeis != null ? imeis : java.util.Collections.emptyList());
+            if (chiTietHoaDon.getIdSanPhamChiTiet().getIdRom() != null) {
+                chiTietHoaDonAdminResponse.setRom(chiTietHoaDon.getIdSanPhamChiTiet().getIdRom().getDungLuong());
+            }
+            if (chiTietHoaDon.getIdSanPhamChiTiet().getIdMau() != null) {
+                chiTietHoaDonAdminResponse.setMau(chiTietHoaDon.getIdSanPhamChiTiet().getIdMau().getTenMau());
+            }
+            chiTietHoaDonAdminResponse.setImageSanPham(imageUrl);
+        }
+        chiTietHoaDonAdminResponse.setMaChiTietHoaDon(chiTietHoaDon.getMaChiTietHoaDon());
+        chiTietHoaDonAdminResponse.setTenSanPham(chiTietHoaDon.getTenSanPham());
+        chiTietHoaDonAdminResponse.setMoTa(chiTietHoaDon.getMoTa());
+        chiTietHoaDonAdminResponse.setSoLuong(chiTietHoaDon.getSoLuong());
+        chiTietHoaDonAdminResponse.setDonGia(chiTietHoaDon.getDonGia());
+        return chiTietHoaDonAdminResponse;
+    }
+
 }

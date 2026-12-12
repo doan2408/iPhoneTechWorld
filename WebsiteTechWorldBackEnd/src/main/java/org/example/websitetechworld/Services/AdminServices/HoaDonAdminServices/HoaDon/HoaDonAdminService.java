@@ -36,6 +36,7 @@ import org.example.websitetechworld.Services.CommonSerivces.ThanhToanCommonServi
 import org.example.websitetechworld.Services.CommonSerivces.ThanhToanCommonServices.ThanhToanStrategy;
 import org.example.websitetechworld.Services.LoginServices.CustomUserDetails;
 import org.example.websitetechworld.exception.NotFoundException;
+import org.example.websitetechworld.util.BatchUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.data.domain.Page;
@@ -80,9 +81,12 @@ public class HoaDonAdminService {
     private final ViDiemRepository viDiemRepository;
     private final NhanVienRepository nhanVienRepository;
     private final LichSuDiemService lichSuDiemService;
+    private final HinhAnhRepository hinhAnhRepository;
+    private final ImeiDaBanRepository imeiDaBanRepository;
 
     public HoaDonAdminService(HoaDonRepository hoaDonRepository, LichSuHoaDonRepository lichSuHoaDonRepository, ChiTietThanhToanRepository chiTietThanhToanRepository, ChiTietHoaDonRepository chiTietHoaDonRepository, KhachHangRepository khachHangRepository, ThanhToanFactory thanhToanFactory, ImeiAdminService imeiAdminService, HoaDonChiTiet_ImeiAdminServices hoaDonChiTiet_ImeiAdminServices, HoaDonChiTiet_SanPhamAdminServices hoaDonChiTietSanPhamAdminServices, PhieuGiamGiaRepository phieuGiamGiaRepository, EntityManager entityManager, EmailServicces emailServicces, GiaoHangAdminServices giaoHangAdminServices, XuLySauBanHangRepository xuLySauBanHangRepository, KhachHangGiamGiaRepository khachHangGiamGiaRepository, SanPhamChiTietRepository sanPhamChiTietRepository, GioHangRepository gioHangRepository, ViDiemRepository viDiemRepository,
-                              NhanVienRepository nhanVienRepository, LichSuDiemService lichSuDiemService) {
+                              NhanVienRepository nhanVienRepository, LichSuDiemService lichSuDiemService,
+                              HinhAnhRepository hinhAnhRepository, ImeiDaBanRepository imeiDaBanRepository) {
         this.hoaDonRepository = hoaDonRepository;
         this.lichSuHoaDonRepository = lichSuHoaDonRepository;
         this.chiTietThanhToanRepository = chiTietThanhToanRepository;
@@ -103,10 +107,13 @@ public class HoaDonAdminService {
         this.viDiemRepository = viDiemRepository;
         this.nhanVienRepository = nhanVienRepository;
         this.lichSuDiemService = lichSuDiemService;
+        this.hinhAnhRepository = hinhAnhRepository;
+        this.imeiDaBanRepository = imeiDaBanRepository;
     }
 
     public List<HoaDonAdminResponse> getAllHoaDon(){
-        return hoaDonRepository.findAll().stream().map(HoaDonAdminResponse::convertDto).collect(Collectors.toList());
+        List<HoaDon> hoaDons = hoaDonRepository.findAll();
+        return mapHoaDonsToAdminResponses(hoaDons);
     }
 
     public Page<GetAllHoaDonAdminResponse> getPageHoaDon(
@@ -143,14 +150,70 @@ public class HoaDonAdminService {
     public Page<HoaDonAdminResponse> getPageLichSuBanHang (Integer pageNo, Integer pageSize, String sortBy, String direction, String search) {
         Sort.Direction dir = Sort.Direction.fromString(direction);
         Pageable pageable = PageRequest.of(pageNo, pageSize, Sort.by(dir, sortBy));
-        return hoaDonRepository
-                .findAllLichSuBanHang(TrangThaiThanhToan.COMPLETED, search, pageable)
-                .map(HoaDonAdminResponse::convertDto);
+        Page<HoaDon> hoaDonPage = hoaDonRepository.findAllLichSuBanHang(TrangThaiThanhToan.COMPLETED, search, pageable);
+        List<HoaDonAdminResponse> responses = mapHoaDonsToAdminResponses(hoaDonPage.getContent());
+        return new org.springframework.data.domain.PageImpl<>(responses, pageable, hoaDonPage.getTotalElements());
     }
 
     public List<HoaDonAdminResponse> exportExcel(){
         List<HoaDon> hoaDonList = hoaDonRepository.findAllInCurrentMonth();
-        return hoaDonList.stream().map(HoaDonAdminResponse::convertDto).toList();
+        return mapHoaDonsToAdminResponses(hoaDonList);
+    }
+
+    public List<HoaDonAdminResponse> mapHoaDonsToAdminResponses(List<HoaDon> hoaDons) {
+        if (hoaDons == null || hoaDons.isEmpty()) {
+            return Collections.emptyList();
+        }
+
+        List<Integer> hoaDonIds = hoaDons.stream().map(HoaDon::getId).toList();
+
+        // 1. Batch fetch chi tiết hóa đơn (kèm theo SanPhamChiTiet, Mau, Rom, SanPham)
+        Map<Integer, List<ChiTietHoaDon>> cthdByHoaDonId = BatchUtils.batchFetchGrouped(
+                hoaDonIds,
+                batch -> chiTietHoaDonRepository.findByIdHoaDon_IdInWithDetails(batch),
+                cthd -> cthd.getIdHoaDon() != null ? cthd.getIdHoaDon().getId() : null
+        );
+
+        // Gom các id ChiTietHoaDon và SanPhamChiTiet
+        List<ChiTietHoaDon> allCthd = cthdByHoaDonId.values().stream().flatMap(List::stream).toList();
+        List<Integer> cthdIds = allCthd.stream().map(ChiTietHoaDon::getId).filter(Objects::nonNull).toList();
+        List<Integer> spctIds = allCthd.stream()
+                .map(ChiTietHoaDon::getIdSanPhamChiTiet)
+                .filter(Objects::nonNull)
+                .map(SanPhamChiTiet::getId)
+                .filter(Objects::nonNull)
+                .distinct()
+                .toList();
+
+        // 2. Batch fetch Imei đã bán
+        Map<Integer, List<String>> imeisByHdctId = BatchUtils.batchFetchGrouped(
+                cthdIds,
+                batch -> imeiDaBanRepository.findByIdHoaDonChiTiet_IdIn(batch),
+                imei -> imei.getIdHoaDonChiTiet() != null ? imei.getIdHoaDonChiTiet().getId() : null,
+                ImeiDaBan::getSoImei
+        );
+
+        // 3. Batch fetch Hình ảnh
+        Map<Integer, List<HinhAnh>> hinhAnhBySpctId = BatchUtils.batchFetchGrouped(
+                spctIds,
+                batch -> hinhAnhRepository.findByIdSanPhamChiTiet_IdIn(batch),
+                ha -> ha.getIdSanPhamChiTiet() != null ? ha.getIdSanPhamChiTiet().getId() : null
+        );
+
+        // 4. Map sang response không phát sinh câu query N+1 nào trong loop
+        return hoaDons.stream().map(hoaDon -> {
+            HoaDonAdminResponse res = HoaDonAdminResponse.convertDtoWithoutChildren(hoaDon);
+            List<ChiTietHoaDon> cthds = cthdByHoaDonId.getOrDefault(hoaDon.getId(), Collections.emptyList());
+            List<ChiTietHoaDonAdminResponse> cthdResponses = cthds.stream().map(cthd -> {
+                List<String> imeis = imeisByHdctId.getOrDefault(cthd.getId(), Collections.emptyList());
+                Integer spctId = cthd.getIdSanPhamChiTiet() != null ? cthd.getIdSanPhamChiTiet().getId() : null;
+                List<HinhAnh> imgs = spctId != null ? hinhAnhBySpctId.getOrDefault(spctId, Collections.emptyList()) : Collections.emptyList();
+                String firstImgUrl = !imgs.isEmpty() ? imgs.getFirst().getUrl() : null;
+                return ChiTietHoaDonAdminResponse.convertDto(cthd, imeis, firstImgUrl);
+            }).toList();
+            res.setChiTietHoaDonAdminResponseList(cthdResponses);
+            return res;
+        }).collect(Collectors.toList());
     }
 
     public HoaDonAdminResponse findById(Integer id){
